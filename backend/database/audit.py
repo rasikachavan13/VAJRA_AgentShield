@@ -1,0 +1,73 @@
+import json
+from backend.database.db import Database
+
+
+class AuditStore:
+    def __init__(self, database: Database):
+        self.database = database
+
+    def save(self, evaluation: dict, request: dict) -> int:
+        with self.database.connection() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO audit_logs (
+                    request_id, agent_id, session_id, tool_name, action,
+                    decision, risk_score, risk_level, triggered_policies,
+                    reason, timestamp
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    evaluation["request_id"],
+                    evaluation["agent_id"],
+                    request["session_id"],
+                    evaluation["tool_name"],
+                    request["action"].lower(),
+                    evaluation["decision"],
+                    evaluation["risk_score"],
+                    evaluation["risk_level"],
+                    json.dumps(evaluation["triggered_policies"]),
+                    evaluation["reason"],
+                    evaluation["timestamp"],
+                ),
+            )
+            return cursor.lastrowid
+
+    def list_logs(self, agent_id: str | None = None, decision: str | None = None, limit: int = 100):
+        clauses = []
+        parameters = []
+        if agent_id:
+            clauses.append("agent_id = ?")
+            parameters.append(agent_id)
+        if decision:
+            clauses.append("decision = ?")
+            parameters.append(decision)
+
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        parameters.append(limit)
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                f"SELECT * FROM audit_logs{where} ORDER BY id DESC LIMIT ?",
+                tuple(parameters),
+            ).fetchall()
+
+        results = []
+        for row in rows:
+            item = dict(row)
+            item["triggered_policies"] = json.loads(item["triggered_policies"])
+            results.append(item)
+        return results
+
+    def get_stats(self):
+        with self.database.connection() as connection:
+            row = connection.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_requests,
+                    COALESCE(SUM(CASE WHEN decision = 'ALLOW' THEN 1 ELSE 0 END), 0) AS allowed,
+                    COALESCE(SUM(CASE WHEN decision = 'BLOCK' THEN 1 ELSE 0 END), 0) AS blocked,
+                    COALESCE(SUM(CASE WHEN decision = 'REVIEW' THEN 1 ELSE 0 END), 0) AS review,
+                    COALESCE(SUM(CASE WHEN risk_level = 'HIGH' THEN 1 ELSE 0 END), 0) AS high_risk
+                FROM audit_logs
+                """
+            ).fetchone()
+        return dict(row)

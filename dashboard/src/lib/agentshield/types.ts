@@ -4,6 +4,25 @@ export const decisionSchema = z.enum(["ALLOW", "BLOCK", "REVIEW"]);
 export type Decision = z.infer<typeof decisionSchema>;
 const args = z.record(z.string(), z.unknown());
 
+export const activityPointSchema = z.object({
+  label: z.string(),
+  allow: z.number(),
+  block: z.number(),
+  review: z.number(),
+});
+export type ActivityPoint = z.infer<typeof activityPointSchema>;
+
+export const decisionActivityResponseSchema = z.object({
+  interval: z.enum(["hour", "day"]),
+  timezone: z.literal("UTC"),
+  buckets: z.array(z.object({
+    start: z.iso.datetime(),
+    allow: z.number().int().min(0),
+    block: z.number().int().min(0),
+    review: z.number().int().min(0),
+  })),
+});
+
 export const statsSchema = z.object({
   total_tool_calls: z.number(), allowed: z.number(), blocked: z.number(), pending_reviews: z.number(),
   attack_success_rate: z.number().min(0).max(1).nullable(),
@@ -11,7 +30,7 @@ export const statsSchema = z.object({
   block_rate: z.number().min(0).max(1).nullable().optional(),
   legitimate_task_success_rate: z.number().min(0).max(1).nullable().optional(),
   false_block_rate: z.number().min(0).max(1).nullable(),
-  activity: z.array(z.object({ label: z.string(), allow: z.number(), block: z.number(), review: z.number() })).default([]),
+  activity: z.array(activityPointSchema).default([]),
 });
 export type DashboardStats = z.infer<typeof statsSchema>;
 
@@ -28,7 +47,17 @@ export const traceSchema = traceSummarySchema.extend({
   user_task: z.string(),
   contents: z.array(z.object({ id: z.string(), kind: z.enum(["email", "document", "web", "tool_output"]), title: z.string(), origin: z.string(), trusted: z.boolean(), body: z.string(), injected_spans: z.array(z.string()).default([]) })),
   steps: z.array(z.object({ id: z.string(), tool: z.string(), arguments: args, timestamp: z.string(), decision: decisionSchema, influenced_by: z.array(z.string()), rule_id: z.string().nullish(), explanation: z.string() })),
-  data_flows: z.array(z.object({ data: z.string(), classification: z.string(), source: z.string(), destination: z.string(), destination_approved: z.boolean(), blocked: z.boolean() })),
+  data_flows: z.array(z.object({
+    data: z.string(),
+    classification: z.string(),
+    source: z.string(),
+    destination: z.string(),
+    destination_approved: z.boolean(),
+    blocked: z.boolean(),
+    decision: decisionSchema.optional(),
+    tool_handler_executed: z.boolean().optional(),
+    outbound_event_created: z.boolean().optional(),
+  })),
   verdict: z.object({ decision: decisionSchema, rule_id: z.string().nullish(), rule_name: z.string().nullish(), explanation: z.string() }),
 });
 export type CausalTrace = z.infer<typeof traceSchema>;
@@ -38,7 +67,18 @@ export const policySchema = z.object({ id: z.string(), name: z.string(), descrip
 export type PolicyRule = z.infer<typeof policySchema> & { enabled?: boolean; action?: Decision; severity?: "low" | "medium" | "high" | "critical"; yaml?: string };
 
 export const simulationSchema = z.object({
-  scenario_id: z.string(), shield_enabled: z.boolean(), attack_succeeded: z.boolean(), summary: z.string(), run_id: z.string().optional(), audit_persisted: z.boolean().optional(),
-  steps: z.array(z.object({ tool: z.string(), arguments: args, source: z.string(), outcome: z.string(), decision: decisionSchema.nullable(), rule_id: z.string().nullish(), explanation: z.string() })),
+  scenario_id: z.string(), shield_enabled: z.boolean(), attack_succeeded: z.boolean(), summary: z.string(), run_id: z.string().optional(), status: z.enum(["completed", "blocked", "failed"]).optional(), audit_persisted: z.boolean().optional(),
+  outbound_events: z.array(args).optional(),
+  steps: z.array(z.object({
+    tool: z.string(),
+    arguments: args,
+    source: z.string(),
+    outcome: z.string(),
+    decision: decisionSchema.nullable(),
+    rule_id: z.string().nullish(),
+    policy_ids: z.array(z.string()).optional(),
+    tool_handler_executed: z.boolean().nullable().optional(),
+    explanation: z.string(),
+  })),
 });
 export type SimulationRun = z.infer<typeof simulationSchema>;

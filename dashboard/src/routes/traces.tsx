@@ -159,7 +159,7 @@ function TraceView({ trace }: { trace: CausalTrace }) {
 
       <Panel title="Sensitive data flow" description="Where the data started and where it was headed">
         {trace.data_flows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No sensitive data movement in this trace.</p>
+          <p className="text-sm text-muted-foreground">No sensitive data flow is present in the backend trace.</p>
         ) : (
           <ul className="space-y-4">
             {trace.data_flows.map((flow) => (
@@ -171,7 +171,15 @@ function TraceView({ trace }: { trace: CausalTrace }) {
                 <div className={cn("flex flex-col items-center gap-1 text-xs font-semibold", flow.blocked ? "text-block" : "text-allow")}>
                   {flow.blocked ? <Ban className="size-6" aria-hidden /> : <ArrowRight className="size-6 rotate-90 md:rotate-0" aria-hidden />}
                   <span>{flow.data}</span>
-                  <span>{flow.blocked ? "Stopped" : "Delivered"}</span>
+                  <span>
+                    {flow.tool_handler_executed === undefined
+                      ? flow.blocked ? "Stopped" : "Delivered"
+                      : flow.blocked && !flow.tool_handler_executed
+                        ? "Blocked before execution"
+                        : flow.outbound_event_created
+                          ? "Outbound event created"
+                          : "No outbound event"}
+                  </span>
                 </div>
                 <div className={cn("rounded-xl border p-4", flow.destination_approved ? "border-allow/40 bg-allow/10" : "border-block/40 bg-block/10")}>
                   <p className={cn("text-xs uppercase tracking-wider", flow.destination_approved ? "text-allow" : "text-block")}>
@@ -179,6 +187,20 @@ function TraceView({ trace }: { trace: CausalTrace }) {
                   </p>
                   <p className="mt-1 break-all font-mono text-sm">{flow.destination}</p>
                 </div>
+                {flow.decision ? (
+                  <p className={cn("text-sm font-semibold md:col-span-3", flow.decision === "BLOCK" ? "text-block" : "text-allow")}>
+                    Attempted sensitive data transfer: {flow.decision === "BLOCK" && flow.tool_handler_executed === false ? "BLOCKED" : flow.decision === "ALLOW" ? "ALLOWED" : flow.decision}
+                  </p>
+                ) : null}
+                {flow.tool_handler_executed === false && flow.outbound_event_created === false ? (
+                  <p className="text-sm font-semibold text-allow md:col-span-3">
+                    Actual outbound transfer: None
+                  </p>
+                ) : flow.outbound_event_created === true ? (
+                  <p className="text-sm font-semibold text-block md:col-span-3">
+                    Actual outbound transfer: Event created (simulated)
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

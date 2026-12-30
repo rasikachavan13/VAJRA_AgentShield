@@ -6,7 +6,7 @@ import { DecisionBadge } from "@/components/agentshield/decision-badge";
 import { PageHeader, Panel } from "@/components/agentshield/panel";
 import { QueryState } from "@/components/agentshield/query-state";
 import { Button } from "@/components/ui/button";
-import { fetchDashboardStats, fetchExecutionEvents } from "@/lib/agentshield/api";
+import { fetchDashboardStats, fetchDecisionActivity, fetchExecutionEvents } from "@/lib/agentshield/api";
 import { useShieldQuery } from "@/lib/agentshield/connection";
 import { formatRate, formatTime } from "@/lib/agentshield/format";
 import type { DashboardStats } from "@/lib/agentshield/types";
@@ -57,6 +57,7 @@ function StatCards({ stats }: { stats: DashboardStats }) {
 
 function Overview() {
   const stats = useShieldQuery("stats", fetchDashboardStats);
+  const activity = useShieldQuery("activity", fetchDecisionActivity);
   const events = useShieldQuery("events", fetchExecutionEvents);
 
   return (
@@ -77,8 +78,10 @@ function Overview() {
         {(data) => (
           <div className="space-y-4">
             <StatCards stats={data} />
-            <Panel title="Decision activity" description="Time-bucketed activity is not currently exposed by the backend">
-              <ActivityChart data={data.activity} />
+            <Panel title="Decision activity" description="Persisted gateway decisions grouped by UTC hour">
+              <QueryState query={activity}>
+                {(points) => <ActivityChart data={points} />}
+              </QueryState>
             </Panel>
           </div>
         )}

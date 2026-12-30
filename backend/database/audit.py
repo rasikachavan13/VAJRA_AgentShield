@@ -1,4 +1,7 @@
 import json
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+
 from backend.database.db import Database
 
 
@@ -71,3 +74,81 @@ class AuditStore:
                 """
             ).fetchone()
         return dict(row)
+
+    def activity(
+        self,
+        interval: Literal["hour", "day"],
+        count: int,
+        now: datetime | None = None,
+    ) -> list[dict[str, int | str]]:
+        if interval not in {"hour", "day"}:
+            raise ValueError("interval must be hour or day")
+        if count < 1:
+            raise ValueError("count must be at least 1")
+
+        current = now or datetime.now(timezone.utc)
+        current = (
+            current.replace(tzinfo=timezone.utc)
+            if current.tzinfo is None
+            else current.astimezone(timezone.utc)
+        )
+        if interval == "hour":
+            duration = timedelta(hours=1)
+            current_bucket = current.replace(
+                minute=0,
+                second=0,
+                microsecond=0,
+            )
+            sql_bucket_format = "%Y-%m-%dT%H:00:00Z"
+        else:
+            duration = timedelta(days=1)
+            current_bucket = current.replace(
+                hour=0,
+                minute=0,
+                second=0,
+                microsecond=0,
+            )
+            sql_bucket_format = "%Y-%m-%dT00:00:00Z"
+
+        first_bucket = current_bucket - duration * (count - 1)
+        end = current_bucket + duration
+        buckets = [
+            {
+                "start": (first_bucket + duration * offset)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "allow": 0,
+                "block": 0,
+                "review": 0,
+            }
+            for offset in range(count)
+        ]
+        bucket_by_start = {bucket["start"]: bucket for bucket in buckets}
+
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    strftime(?, timestamp) AS bucket_start,
+                    SUM(CASE WHEN decision = 'ALLOW' THEN 1 ELSE 0 END) AS allow,
+                    SUM(CASE WHEN decision = 'BLOCK' THEN 1 ELSE 0 END) AS block,
+                    SUM(CASE WHEN decision = 'REVIEW' THEN 1 ELSE 0 END) AS review
+                FROM audit_logs
+                WHERE julianday(timestamp) >= julianday(?)
+                  AND julianday(timestamp) < julianday(?)
+                GROUP BY bucket_start
+                """,
+                (
+                    sql_bucket_format,
+                    first_bucket.isoformat(),
+                    end.isoformat(),
+                ),
+            ).fetchall()
+
+        for row in rows:
+            bucket = bucket_by_start.get(row["bucket_start"])
+            if bucket is not None:
+                bucket["allow"] = int(row["allow"])
+                bucket["block"] = int(row["block"])
+                bucket["review"] = int(row["review"])
+        return buckets

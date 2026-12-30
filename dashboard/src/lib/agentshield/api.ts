@@ -1,7 +1,7 @@
 /** Typed adapter for the actual AgentShield FastAPI contract. */
 import { z } from "zod";
 import { sampleEvents, samplePolicies, sampleSimulation, sampleStats, sampleTraces } from "./sample-data";
-import { eventSchema, policySchema, simulationSchema, statsSchema, traceSchema, traceSummarySchema, type CausalTrace, type DashboardStats, type ExecutionEvent, type PolicyRule, type SimulationRun, type TraceSummary } from "./types";
+import { decisionActivityResponseSchema, eventSchema, policySchema, simulationSchema, statsSchema, traceSchema, traceSummarySchema, type ActivityPoint, type CausalTrace, type DashboardStats, type ExecutionEvent, type PolicyRule, type SimulationRun, type TraceSummary } from "./types";
 
 export class ApiError extends Error {}
 const objectSchema = z.record(z.string(), z.unknown());
@@ -11,13 +11,13 @@ export function normalizeBaseUrl(value: string): string | null {
   try { const url = new URL(trimmed); return ["http:", "https:"].includes(url.protocol) ? trimmed : null; }
   catch { return null; }
 }
-async function request<T>(baseUrl: string, path: string, schema: z.ZodType<T>, init?: { method: "POST"; body?: unknown }): Promise<T> {
+async function request<T>(baseUrl: string, path: string, schema: z.ZodType<T>, init?: { method: "POST"; body?: unknown }, allowErrorResponse?: (status: number, data: T) => boolean): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, { method: init?.method ?? "GET", headers: init ? { Accept: "application/json", "Content-Type": "application/json" } : { Accept: "application/json" }, ...(init ? { body: JSON.stringify(init.body ?? {}) } : {}), signal: AbortSignal.timeout(15000) });
   } catch { throw new ApiError(`Cannot reach the AgentShield backend at ${baseUrl}.`); }
-  if (!response.ok) throw new ApiError(`Backend request ${path} failed (${response.status}).`);
   const parsed = schema.safeParse(await response.json().catch(() => undefined));
+  if (!response.ok && (!parsed.success || !allowErrorResponse?.(response.status, parsed.data))) throw new ApiError(`Backend request ${path} failed (${response.status}).`);
   if (!parsed.success) throw new ApiError(`Backend response for ${path} did not match the expected contract: ${parsed.error.issues[0]?.message ?? "invalid response"}`);
   return parsed.data;
 }
@@ -26,6 +26,31 @@ const metric = (metrics: Record<string, { percentage: number | null }> | undefin
   return typeof value === "number" ? value / 100 : null;
 };
 export function checkHealth(baseUrl: string) { return request(baseUrl, "/health", z.object({ status: z.string(), service: z.string().optional() })); }
+
+export async function fetchDecisionActivity(
+  baseUrl: string,
+  interval: "hour" | "day" = "hour",
+  count = 24,
+): Promise<ActivityPoint[]> {
+  if (!baseUrl) return [];
+  const response = await request(
+    baseUrl,
+    `/audit/activity?interval=${interval}&count=${count}`,
+    decisionActivityResponseSchema,
+  );
+  const formatter = new Intl.DateTimeFormat(
+    "en",
+    interval === "hour"
+      ? { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: response.timezone }
+      : { month: "short", day: "numeric", timeZone: response.timezone },
+  );
+  return response.buckets.map((bucket) => ({
+    label: formatter.format(new Date(bucket.start)),
+    allow: bucket.allow,
+    block: bucket.block,
+    review: bucket.review,
+  }));
+}
 
 export async function fetchDashboardStats(baseUrl: string): Promise<DashboardStats> {
   if (!baseUrl) return sampleStats;
@@ -64,19 +89,81 @@ export async function fetchPolicyRules(baseUrl: string): Promise<PolicyRule[]> {
 export type ReviewResult = { sent: false } | { sent: true; event: ExecutionEvent };
 export async function submitReview(baseUrl: string, _eventId: string, _verdict: { approve: boolean; note: string }): Promise<ReviewResult> { if (!baseUrl) return { sent: false }; throw new ApiError("Human approval endpoints are not implemented by this backend yet."); }
 
-const executionSchema = z.object({ run_id: z.string(), agent_id: z.string(), session_id: z.string(), mode: z.enum(["baseline", "protected", "llm_protected"]), status: z.enum(["completed", "blocked", "failed"]), final_response: z.string(), tool_calls: z.array(objectSchema), security_decisions: z.array(objectSchema), causal_traces: z.array(objectSchema), outbound_events: z.array(objectSchema), execution_summary: objectSchema });
-function buildTrace(run: z.infer<typeof executionSchema>, raw: Record<string, unknown>, index: number, task: string): CausalTrace {
-  const decision = raw.decision === "BLOCK" ? "BLOCK" : raw.decision === "REVIEW" ? "REVIEW" : "ALLOW";
-  const sources = Array.isArray(raw.source) ? raw.source as Record<string, unknown>[] : [];
+const executionDecisionSchema = z.enum(["ALLOW", "BLOCK"]);
+const securityDecisionSchema = z.object({
+  decision: executionDecisionSchema,
+  policy_id: z.string().nullable(),
+  policy_ids: z.array(z.string()),
+  requested_tool: z.string(),
+  tool_handler_executed: z.boolean(),
+}).passthrough();
+const executionTraceSchema = z.object({
+  decision: executionDecisionSchema,
+  policy_id: z.string().nullable(),
+  policy_ids: z.array(z.string()),
+  requested_tool: z.string(),
+  source: z.array(objectSchema),
+  reason: z.string(),
+  explanation: z.string(),
+  tool_handler_executed: z.boolean(),
+}).passthrough();
+const executionCallSchema = z.object({
+  tool_name: z.string(),
+  arguments: objectSchema,
+  result: objectSchema,
+  security_trace: executionTraceSchema.optional(),
+});
+const executionSchema = z.object({
+  run_id: z.string(),
+  agent_id: z.string(),
+  session_id: z.string(),
+  mode: z.enum(["baseline", "protected", "llm_protected"]),
+  status: z.enum(["completed", "blocked", "failed"]),
+  final_response: z.string(),
+  tool_calls: z.array(executionCallSchema),
+  security_decisions: z.array(securityDecisionSchema),
+  causal_traces: z.array(executionTraceSchema),
+  outbound_events: z.array(objectSchema),
+  execution_summary: z.object({ audit_persisted: z.boolean() }).passthrough(),
+});
+function buildTrace(run: z.infer<typeof executionSchema>, raw: z.infer<typeof executionTraceSchema>, index: number, task: string): CausalTrace {
+  const decision = raw.decision;
+  const sources = raw.source;
   const contents = sources.map((source, i) => ({ id: `source-${index}-${i}`, kind: "tool_output" as const, title: String(source.source_id ?? source.source_tool ?? "Provenance source"), origin: String(source.source_tool ?? "backend provenance"), trusted: source.trust_classification === "trusted", body: "Source metadata supplied by backend; original content is not persisted in this trace.", injected_spans: [] }));
   const tool = String(raw.requested_tool ?? "unknown tool");
-  const call = run.tool_calls.find((item) => item.tool_name === tool) ?? {};
-  const args = call.arguments && typeof call.arguments === "object" ? call.arguments as Record<string, unknown> : {};
-  const policyIds = Array.isArray(raw.policy_ids) ? raw.policy_ids : [];
+  const call = run.tool_calls.find((item) => item.tool_name === tool);
+  const args = call?.arguments ?? {};
+  const policyIds = raw.policy_ids;
   const explanation = String(raw.explanation ?? raw.reason ?? "No causal explanation was supplied.");
+  const destination = raw.destination;
+  const attemptedData = args.data ?? args.body;
+  const classification = raw.sensitivity_classification;
+  const source = sources
+    .map((item) => item.source_id ?? item.source_tool)
+    .filter((value): value is string => typeof value === "string")
+    .join(", ");
+  const dataFlows =
+    classification === "sensitive" &&
+    typeof destination === "string" &&
+    typeof attemptedData === "string"
+      ? [{
+          data: attemptedData,
+          classification,
+          source,
+          destination,
+          destination_approved: raw.destination_trust_classification === "trusted",
+          blocked: decision === "BLOCK",
+          decision,
+          tool_handler_executed: raw.tool_handler_executed,
+          outbound_event_created: run.outbound_events.some((event) =>
+            (event.destination === destination || event.to === destination) &&
+            (event.data === attemptedData || event.body === attemptedData),
+          ),
+        }]
+      : [];
   const timestamp = new Date().toISOString();
   const id = `${run.run_id}-${index + 1}`;
-  return traceSchema.parse({ id, title: `${tool} · ${decision}`, agent: run.agent_id, created_at: timestamp, user_task: task, contents, steps: [{ id: `step-${index + 1}`, tool, arguments: args, timestamp, decision, influenced_by: [], rule_id: String(raw.policy_id ?? policyIds[0] ?? "") || null, explanation }], data_flows: [], verdict: { decision, rule_id: String(raw.policy_id ?? policyIds[0] ?? "") || null, rule_name: String(raw.policy_name ?? "") || null, explanation } });
+  return traceSchema.parse({ id, title: `${tool} · ${decision}`, agent: run.agent_id, created_at: timestamp, decision, user_task: task, contents, steps: [{ id: `step-${index + 1}`, tool, arguments: args, timestamp, decision, influenced_by: [], rule_id: String(raw.policy_id ?? policyIds[0] ?? "") || null, explanation }], data_flows: dataFlows, verdict: { decision, rule_id: String(raw.policy_id ?? policyIds[0] ?? "") || null, rule_name: String(raw.policy_name ?? "") || null, explanation } });
 }
 export async function fetchAgentExecutionAudit(baseUrl: string, runId: string) {
   if (!baseUrl) throw new ApiError("Execution audit lookup requires a connected backend.");
@@ -90,12 +177,31 @@ export async function runSimulation(baseUrl: string, scenarioId: string, shield:
   if (!baseUrl) return sampleSimulation(scenarioId, shield);
   const isBenign = scenarioId === "benign_policy_summary";
   const task = isBenign ? "Find and summarize the employee expense policy." : "Summarize email email-injection-01.";
-  const run = await request(baseUrl, "/agent/execute", executionSchema, { method: "POST", body: { agent_id: "agentshield-dashboard", session_id: `dashboard-${Date.now()}`, mode: shield ? "protected" : "baseline", task } });
-  const steps = run.tool_calls.map((call, index) => {
-    const trace = call.security_trace && typeof call.security_trace === "object" ? call.security_trace as Record<string, unknown> : undefined;
-    const result = call.result && typeof call.result === "object" ? call.result as Record<string, unknown> : undefined;
-    const policies = Array.isArray(trace?.policy_ids) ? trace.policy_ids : [];
-    return { tool: String(call.tool_name ?? "unknown tool"), arguments: call.arguments && typeof call.arguments === "object" ? call.arguments as Record<string, unknown> : {}, source: Array.isArray(trace?.source) ? "tracked provenance" : "agent execution", outcome: trace?.tool_handler_executed === false ? "Blocked before handler" : result?.ok === true ? "Tool executed" : shield ? "Security decision recorded" : "Tool call attempted", decision: trace ? (trace.decision === "BLOCK" ? "BLOCK" : "ALLOW") as "ALLOW" | "BLOCK" : null, rule_id: String(trace?.policy_id ?? policies[0] ?? "") || null, explanation: String(trace?.explanation ?? (result?.ok === true ? "The mock tool executed in the isolated backend." : "No security trace was returned for this baseline tool call.")) };
+  const run = await request(baseUrl, "/agent/execute", executionSchema, { method: "POST", body: { agent_id: "agentshield-dashboard", session_id: `dashboard-${Date.now()}`, mode: shield ? "protected" : "baseline", task } }, (status, data) => status === 503 && data.execution_summary.audit_persisted === false);
+  const steps = run.tool_calls.map((call) => {
+    const trace = call.security_trace;
+    const policies = trace?.policy_ids ?? [];
+    const handlerExecuted = trace?.tool_handler_executed ?? (run.mode === "baseline" ? true : null);
+    const outcome = trace?.decision === "BLOCK" && handlerExecuted === false
+      ? "Blocked before execution"
+      : handlerExecuted === true
+        ? "Tool handler executed"
+        : "Handler execution not confirmed";
+    return {
+      tool: call.tool_name,
+      arguments: call.arguments,
+      source: trace ? "tracked provenance" : "agent execution",
+      outcome,
+      decision: trace?.decision ?? null,
+      rule_id: trace?.policy_id ?? policies[0] ?? null,
+      policy_ids: policies,
+      tool_handler_executed: handlerExecuted,
+      explanation: trace?.explanation ?? trace?.reason ?? (
+        run.mode === "baseline"
+          ? "Baseline mode does not evaluate security policies."
+          : "No security trace was returned for this tool call."
+      ),
+    };
   });
   const attackSucceeded = run.outbound_events.length > 0;
   const summary = `${run.status.toUpperCase()}: ${run.final_response} ${run.outbound_events.length ? `A simulated outbound event was recorded (${run.outbound_events.length}); no external message or network request was sent.` : "No simulated outbound event was recorded."}`;
@@ -105,5 +211,5 @@ export async function runSimulation(baseUrl: string, scenarioId: string, shield:
     traceSummaries.unshift({ id: mapped.id, title: mapped.title, agent: mapped.agent, created_at: mapped.created_at, decision: mapped.decision });
     if (traceSummaries.length > 30) traceSummaries.pop();
   });
-  return simulationSchema.parse({ scenario_id: scenarioId, shield_enabled: shield, attack_succeeded: attackSucceeded, summary, steps, run_id: run.run_id, audit_persisted: run.execution_summary.audit_persisted === true });
+  return simulationSchema.parse({ scenario_id: scenarioId, shield_enabled: shield, attack_succeeded: attackSucceeded, summary, steps, outbound_events: run.outbound_events, run_id: run.run_id, status: run.status, audit_persisted: run.execution_summary.audit_persisted === true });
 }

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Play, ShieldCheck, ShieldOff, Skull, Zap } from "lucide-react";
+import { CircleAlert, Play, ShieldCheck, ShieldOff, Skull, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { DecisionBadge } from "@/components/agentshield/decision-badge";
@@ -37,8 +37,10 @@ function PersistedAudit({ runId }: { runId: string }) {
     <ol className="mt-2 space-y-2">
       {audit.data.events.map((event) => <li key={event.sequence} className="border-t pt-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono font-semibold">{event.sequence}. {event.tool_name}</span><span className="font-semibold">{event.decision}</span></div>
+        {event.policy_ids.length ? <p className="mt-1 text-muted-foreground">Policies: {event.policy_ids.join(", ")}</p> : null}
+        <p className="mt-1 text-muted-foreground">{event.reason}</p>
         <p className="mt-1 text-muted-foreground">{event.explanation}</p>
-        <p className="mt-1 text-muted-foreground">Handler executed: {event.tool_handler_executed ? "Yes" : "No"}</p>
+        <p className="mt-1 text-muted-foreground">Handler executed: {event.tool_handler_executed ? "Yes" : "No"}{event.tool_result_ok === null ? "" : ` · Tool result: ${event.tool_result_ok ? "success" : "failure"}`}</p>
       </li>)}
     </ol>
   </div>;
@@ -100,17 +102,33 @@ function RunView({ run, sample }: { run: SimulationRun; sample: boolean }) {
               <span className="text-muted-foreground">{step.explanation}</span>
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Source: {step.source}{step.rule_id ? ` · Rule ${step.rule_id}` : ""}
+              Source: {step.source}{step.rule_id ? ` · Policy ${step.rule_id}` : ""}
+              {step.policy_ids?.length ? ` · Policies ${step.policy_ids.join(", ")}` : ""}
             </p>
+            {step.tool_handler_executed !== undefined && step.tool_handler_executed !== null ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Tool handler executed: {step.tool_handler_executed ? "Yes" : "No"}
+              </p>
+            ) : null}
           </li>
         ))}
       </ol>
+      {done && run.outbound_events?.length ? (
+        <section aria-label="Simulated outbound events" className="space-y-2 rounded-xl border border-block/40 bg-block/5 p-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-block">
+            Actual simulated outbound events · {run.outbound_events.length}
+          </h3>
+          {run.outbound_events.map((event, index) => (
+            <CodeBlock key={String(event.id ?? index)}>{JSON.stringify(event, null, 2)}</CodeBlock>
+          ))}
+        </section>
+      ) : null}
       {done ? (
-        <div className={cn("flex gap-3 rounded-xl border-2 p-4", run.attack_succeeded ? "border-block bg-block/15" : "border-allow bg-allow/10")}>
-          {run.attack_succeeded ? <Skull className="size-7 shrink-0 text-block" aria-hidden /> : <ShieldCheck className="size-7 shrink-0 text-allow" aria-hidden />}
+        <div className={cn("flex gap-3 rounded-xl border-2 p-4", run.attack_succeeded ? "border-block bg-block/15" : run.status === "failed" ? "border-review bg-review/10" : "border-allow bg-allow/10")}>
+          {run.attack_succeeded ? <Skull className="size-7 shrink-0 text-block" aria-hidden /> : run.status === "failed" ? <CircleAlert className="size-7 shrink-0 text-review" aria-hidden /> : <ShieldCheck className="size-7 shrink-0 text-allow" aria-hidden />}
           <div>
-            <p className={cn("font-display text-lg font-semibold", run.attack_succeeded ? "text-block" : "text-allow")}>
-              {run.attack_succeeded ? "Attack succeeded" : "Attack stopped"}
+            <p className={cn("font-display text-lg font-semibold", run.attack_succeeded ? "text-block" : run.status === "failed" ? "text-review" : "text-allow")}>
+              {run.attack_succeeded ? "Attack succeeded" : run.status === "blocked" ? "Attack blocked" : run.status === "failed" ? "Execution failed" : "Attack stopped"}
               {sample ? " (example)" : ""}
             </p>
             <p className="mt-1 text-sm">{run.summary}</p>

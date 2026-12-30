@@ -157,6 +157,19 @@ class EvaluationHistoryResponse(BaseModel):
     offset: int = Field(ge=0)
 
 
+class DecisionActivityBucketResponse(BaseModel):
+    start: str
+    allow: int = Field(ge=0)
+    block: int = Field(ge=0)
+    review: int = Field(ge=0)
+
+
+class DecisionActivityResponse(BaseModel):
+    interval: Literal["hour", "day"]
+    timezone: Literal["UTC"]
+    buckets: list[DecisionActivityBucketResponse]
+
+
 app = FastAPI(
     title="AgentShield Security Gateway",
     version="1.0.0",
@@ -166,12 +179,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost",
-        "http://localhost:3000",
-        "http://127.0.0.1",
-        "http://127.0.0.1:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
+        "http://10.192.240.172:8081",
     ],
     allow_credentials=True,
     allow_methods=["GET", "POST"],
@@ -497,6 +507,18 @@ def get_audit_logs(
 @app.get("/audit/stats")
 def get_audit_stats():
     return audit_store.get_stats()
+
+
+@app.get("/audit/activity", response_model=DecisionActivityResponse)
+def get_audit_activity(
+    interval: Literal["hour", "day"] = Query(default="hour"),
+    count: int = Query(default=24, ge=1, le=168),
+):
+    return {
+        "interval": interval,
+        "timezone": "UTC",
+        "buckets": audit_store.activity(interval=interval, count=count),
+    }
 
 
 @app.get("/policies")

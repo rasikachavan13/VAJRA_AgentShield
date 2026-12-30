@@ -1,6 +1,6 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import type { DashboardStats } from "@/lib/agentshield/types";
+import type { ActivityPoint } from "@/lib/agentshield/types";
 
 const series = [
   { key: "allow", name: "Allow", color: "var(--allow)" },
@@ -8,9 +8,9 @@ const series = [
   { key: "review", name: "Review", color: "var(--review)" },
 ] as const;
 
-export function ActivityChart({ data }: { data: DashboardStats["activity"] }) {
-  if (data.length === 0) {
-    return <p className="py-16 text-center text-sm text-muted-foreground">The backend does not currently provide time-bucketed activity data.</p>;
+export function ActivityChart({ data }: { data: ActivityPoint[] }) {
+  if (data.length === 0 || data.every((point) => point.allow + point.block + point.review === 0)) {
+    return <p className="py-16 text-center text-sm text-muted-foreground">No persisted gateway decisions in this period.</p>;
   }
   return (
     <>

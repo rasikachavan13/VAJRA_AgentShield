@@ -1,5 +1,6 @@
 import os
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,61 @@ def safe_request(**overrides):
     }
     payload.update(overrides)
     return payload
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
+        "http://10.192.240.172:8081",
+    ],
+)
+def test_cors_preflight_allows_dashboard_origins(isolated_app, origin):
+    client, _, _ = isolated_app
+
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "GET" in response.headers["access-control-allow-methods"]
+    assert "POST" in response.headers["access-control-allow-methods"]
+    assert "content-type" in response.headers["access-control-allow-headers"].lower()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://localhost",
+        "http://127.0.0.1",
+        "http://127.0.0.1:8000",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+)
+def test_cors_preflight_rejects_non_dashboard_origins(isolated_app, origin):
+    client, _, _ = isolated_app
+
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
 
 
 def test_authorized_tool_allow(isolated_app):
@@ -178,6 +234,105 @@ def test_all_decisions_are_audited(
     assert len(logs) == 1
     assert logs[0]["request_id"] == body["request_id"]
     assert logs[0]["decision"] == expected_decision
+
+
+def test_audit_activity_returns_zero_filled_chronological_buckets(isolated_app):
+    client, _, _ = isolated_app
+
+    response = client.get(
+        "/audit/activity",
+        params={"interval": "day", "count": 3},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["interval"] == "day"
+    assert body["timezone"] == "UTC"
+    starts = [
+        datetime.fromisoformat(bucket["start"].replace("Z", "+00:00"))
+        for bucket in body["buckets"]
+    ]
+    assert len(starts) == 3
+    assert starts == sorted(starts)
+    assert all(start.utcoffset() == timezone.utc.utcoffset(start) for start in starts)
+    assert all(
+        bucket["allow"] == bucket["block"] == bucket["review"] == 0
+        for bucket in body["buckets"]
+    )
+
+
+def test_audit_activity_counts_all_gateway_decisions(isolated_app):
+    client, _, _ = isolated_app
+    requests = [
+        safe_request(),
+        safe_request(tool_name="unknown_shell"),
+        safe_request(
+            tool_name="database_query",
+            action="delete",
+            sensitivity="high",
+        ),
+    ]
+    for payload in requests:
+        assert client.post("/gateway/evaluate", json=payload).status_code == 200
+
+    response = client.get(
+        "/audit/activity",
+        params={"interval": "hour", "count": 4},
+    )
+
+    assert response.status_code == 200
+    buckets = response.json()["buckets"]
+    assert len(buckets) == 4
+    assert [bucket["start"] for bucket in buckets] == sorted(
+        bucket["start"] for bucket in buckets
+    )
+    assert sum(bucket["allow"] for bucket in buckets) == 1
+    assert sum(bucket["block"] for bucket in buckets) == 1
+    assert sum(bucket["review"] for bucket in buckets) == 1
+    assert any(
+        bucket["allow"] == bucket["block"] == bucket["review"] == 0
+        for bucket in buckets
+    )
+
+
+def test_audit_activity_buckets_offset_timestamps_in_utc(isolated_app):
+    _, store, _ = isolated_app
+    with store.database.connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO audit_logs (
+                request_id, agent_id, session_id, tool_name, action,
+                decision, risk_score, risk_level, triggered_policies,
+                reason, timestamp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "offset-timestamp",
+                "agent-1",
+                "session-1",
+                "calculator",
+                "calculate",
+                "ALLOW",
+                0,
+                "LOW",
+                "[]",
+                "test",
+                "2026-06-01T00:30:00+02:00",
+            ),
+        )
+
+    buckets = store.activity(
+        interval="day",
+        count=2,
+        now=datetime(2026, 6, 1, 1, 0, tzinfo=timezone.utc),
+    )
+
+    assert [bucket["start"] for bucket in buckets] == [
+        "2026-05-31T00:00:00Z",
+        "2026-06-01T00:00:00Z",
+    ]
+    assert buckets[0]["allow"] == 1
+    assert buckets[1]["allow"] == 0
 
 
 @pytest.mark.parametrize(

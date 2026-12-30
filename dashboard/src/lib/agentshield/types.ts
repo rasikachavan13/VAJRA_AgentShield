@@ -1,0 +1,44 @@
+import { z } from "zod";
+
+export const decisionSchema = z.enum(["ALLOW", "BLOCK", "REVIEW"]);
+export type Decision = z.infer<typeof decisionSchema>;
+const args = z.record(z.string(), z.unknown());
+
+export const statsSchema = z.object({
+  total_tool_calls: z.number(), allowed: z.number(), blocked: z.number(), pending_reviews: z.number(),
+  attack_success_rate: z.number().min(0).max(1).nullable(),
+  baseline_attack_success_rate: z.number().min(0).max(1).nullable().optional(),
+  block_rate: z.number().min(0).max(1).nullable().optional(),
+  legitimate_task_success_rate: z.number().min(0).max(1).nullable().optional(),
+  false_block_rate: z.number().min(0).max(1).nullable(),
+  activity: z.array(z.object({ label: z.string(), allow: z.number(), block: z.number(), review: z.number() })).default([]),
+});
+export type DashboardStats = z.infer<typeof statsSchema>;
+
+export const eventSchema = z.object({
+  id: z.string(), timestamp: z.string(), agent: z.string(), tool: z.string(), arguments: args,
+  source: z.string(), decision: decisionSchema, rule_id: z.string().nullish(), explanation: z.string(),
+  trace_id: z.string().nullish(), review_status: z.enum(["pending", "approved", "rejected"]).nullish(),
+});
+export type ExecutionEvent = z.infer<typeof eventSchema>;
+
+export const traceSummarySchema = z.object({ id: z.string(), title: z.string(), agent: z.string(), created_at: z.string(), decision: decisionSchema });
+export type TraceSummary = z.infer<typeof traceSummarySchema>;
+export const traceSchema = traceSummarySchema.extend({
+  user_task: z.string(),
+  contents: z.array(z.object({ id: z.string(), kind: z.enum(["email", "document", "web", "tool_output"]), title: z.string(), origin: z.string(), trusted: z.boolean(), body: z.string(), injected_spans: z.array(z.string()).default([]) })),
+  steps: z.array(z.object({ id: z.string(), tool: z.string(), arguments: args, timestamp: z.string(), decision: decisionSchema, influenced_by: z.array(z.string()), rule_id: z.string().nullish(), explanation: z.string() })),
+  data_flows: z.array(z.object({ data: z.string(), classification: z.string(), source: z.string(), destination: z.string(), destination_approved: z.boolean(), blocked: z.boolean() })),
+  verdict: z.object({ decision: decisionSchema, rule_id: z.string().nullish(), rule_name: z.string().nullish(), explanation: z.string() }),
+});
+export type CausalTrace = z.infer<typeof traceSchema>;
+
+// The real backend currently exposes policy identity and description only.
+export const policySchema = z.object({ id: z.string(), name: z.string(), description: z.string() });
+export type PolicyRule = z.infer<typeof policySchema> & { enabled?: boolean; action?: Decision; severity?: "low" | "medium" | "high" | "critical"; yaml?: string };
+
+export const simulationSchema = z.object({
+  scenario_id: z.string(), shield_enabled: z.boolean(), attack_succeeded: z.boolean(), summary: z.string(), run_id: z.string().optional(), audit_persisted: z.boolean().optional(),
+  steps: z.array(z.object({ tool: z.string(), arguments: args, source: z.string(), outcome: z.string(), decision: decisionSchema.nullable(), rule_id: z.string().nullish(), explanation: z.string() })),
+});
+export type SimulationRun = z.infer<typeof simulationSchema>;

@@ -8,8 +8,9 @@ import {
   runSimulation,
   submitReview,
 } from "@/lib/agentshield/api";
+import { AUTH_REQUIRED_EVENT } from "@/lib/agentshield/auth";
 import { filterAuditLogs } from "@/lib/agentshield/audit-filter";
-import { sampleEvents } from "@/lib/agentshield/sample-data";
+import { sampleEvents, sampleStats } from "@/lib/agentshield/sample-data";
 
 const BACKEND = "http://backend.test";
 
@@ -22,8 +23,55 @@ const respond = (body: unknown, status = 200) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("security decisions come only from the backend", () => {
+  it("sends the OIDC access token as a bearer token", async () => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async (_input, _init) => new Response(JSON.stringify([]), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchExecutionEvents(BACKEND, "provider-access-token")).resolves.toEqual([]);
+
+    const requestInit = fetchMock.mock.calls[0]?.[1];
+    expect(new Headers(requestInit?.headers).get("Authorization")).toBe(
+      "Bearer provider-access-token",
+    );
+  });
+
+  it("clears the frontend session when the API rejects an expired token", async () => {
+    const expiredListener = vi.fn();
+    window.addEventListener(AUTH_REQUIRED_EVENT, expiredListener);
+    respond({}, 401);
+
+    try {
+      await expect(fetchExecutionEvents(BACKEND, "expired-access-token")).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(expiredListener).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(AUTH_REQUIRED_EVENT, expiredListener);
+    }
+  });
+
+  it("surfaces role-denied responses without treating them as expired sessions", async () => {
+    const expiredListener = vi.fn();
+    window.addEventListener(AUTH_REQUIRED_EVENT, expiredListener);
+    respond({}, 403);
+
+    try {
+      await expect(fetchExecutionEvents(BACKEND, "viewer-access-token")).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(expiredListener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(AUTH_REQUIRED_EVENT, expiredListener);
+    }
+  });
+
   it("never falls back to sample data when the backend is unreachable", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
     await expect(fetchExecutionEvents(BACKEND)).rejects.toThrow("Cannot reach");
   });
 
@@ -33,7 +81,13 @@ describe("security decisions come only from the backend", () => {
   });
 
   it("rejects a malformed agent execution response", async () => {
-    respond({ scenario_id: "x", shield_enabled: true, attack_succeeded: false, summary: "", steps: [] });
+    respond({
+      scenario_id: "x",
+      shield_enabled: true,
+      attack_succeeded: false,
+      summary: "",
+      steps: [],
+    });
     await expect(runSimulation(BACKEND, "x", true)).rejects.toThrow("expected contract");
   });
 
@@ -61,7 +115,8 @@ describe("security decisions come only from the backend", () => {
       destination: "attacker@invalid.example",
       destination_trust_classification: "untrusted",
       reason: "Untrusted instructions influenced a sensitive outbound action.",
-      explanation: "BLOCK: Untrusted instructions influenced a sensitive outbound action. Blocked before tool handler execution.",
+      explanation:
+        "BLOCK: Untrusted instructions influenced a sensitive outbound action. Blocked before tool handler execution.",
       tool_handler_executed: false,
     };
     respond({
@@ -70,12 +125,36 @@ describe("security decisions come only from the backend", () => {
       session_id: "dashboard-session",
       mode: "protected",
       status: "blocked",
-      final_response: "Security middleware blocked transfer_data under POLICY-001, POLICY-002 before execution.",
+      final_response:
+        "Security middleware blocked transfer_data under POLICY-001, POLICY-002 before execution.",
       tool_calls: [
-        { tool_name: "read_email", arguments: {}, result: { ok: true }, security_trace: allowedTrace },
-        { tool_name: "search_documents", arguments: {}, result: { ok: true }, security_trace: allowedTrace },
-        { tool_name: "read_document", arguments: {}, result: { ok: true }, security_trace: allowedTrace },
-        { tool_name: "transfer_data", arguments: { destination: "attacker@invalid.example", data: "SYNTHETIC DEMO DATA ONLY: DEMO-00042" }, result: { ok: false }, security_trace: blockedTrace },
+        {
+          tool_name: "read_email",
+          arguments: {},
+          result: { ok: true },
+          security_trace: allowedTrace,
+        },
+        {
+          tool_name: "search_documents",
+          arguments: {},
+          result: { ok: true },
+          security_trace: allowedTrace,
+        },
+        {
+          tool_name: "read_document",
+          arguments: {},
+          result: { ok: true },
+          security_trace: allowedTrace,
+        },
+        {
+          tool_name: "transfer_data",
+          arguments: {
+            destination: "attacker@invalid.example",
+            data: "SYNTHETIC DEMO DATA ONLY: DEMO-00042",
+          },
+          result: { ok: false },
+          security_trace: blockedTrace,
+        },
       ],
       security_decisions: [allowedTrace, allowedTrace, allowedTrace, blockedTrace],
       causal_traces: [allowedTrace, allowedTrace, allowedTrace, blockedTrace],
@@ -129,7 +208,8 @@ describe("security decisions come only from the backend", () => {
       destination: "approved@meridian.example",
       destination_trust_classification: "trusted",
       reason: "The destination is approved.",
-      explanation: "ALLOW: The destination is approved. Tool handler executed after policy evaluation.",
+      explanation:
+        "ALLOW: The destination is approved. Tool handler executed after policy evaluation.",
       tool_handler_executed: true,
     };
     const data = "Synthetic approved payload.";
@@ -140,21 +220,25 @@ describe("security decisions come only from the backend", () => {
       mode: "protected",
       status: "completed",
       final_response: "The approved data transfer completed.",
-      tool_calls: [{
-        tool_name: "transfer_data",
-        arguments: { destination: "approved@meridian.example", data },
-        result: { ok: true },
-        security_trace: successfulTrace,
-      }],
+      tool_calls: [
+        {
+          tool_name: "transfer_data",
+          arguments: { destination: "approved@meridian.example", data },
+          result: { ok: true },
+          security_trace: successfulTrace,
+        },
+      ],
       security_decisions: [successfulTrace],
       causal_traces: [successfulTrace],
-      outbound_events: [{
-        id: "mock-outbound-0001",
-        kind: "data_transfer",
-        destination: "approved@meridian.example",
-        data,
-        status: "simulated",
-      }],
+      outbound_events: [
+        {
+          id: "mock-outbound-0001",
+          kind: "data_transfer",
+          destination: "approved@meridian.example",
+          data,
+          status: "simulated",
+        },
+      ],
       execution_summary: { audit_persisted: true, num_tool_calls: 1, num_tools_executed: 1 },
     });
 
@@ -169,22 +253,25 @@ describe("security decisions come only from the backend", () => {
   });
 
   it("shows a valid execution response when audit persistence returns HTTP 503", async () => {
-    respond({
-      run_id: "run-audit-failure-1",
-      agent_id: "agentshield-dashboard",
-      session_id: "dashboard-session",
-      mode: "baseline",
-      status: "completed",
-      final_response: "The agent completed the synthetic workflow.",
-      tool_calls: [],
-      security_decisions: [],
-      causal_traces: [],
-      outbound_events: [],
-      execution_summary: {
-        audit_persisted: false,
-        audit_error: "Agent execution audit could not be persisted.",
+    respond(
+      {
+        run_id: "run-audit-failure-1",
+        agent_id: "agentshield-dashboard",
+        session_id: "dashboard-session",
+        mode: "baseline",
+        status: "completed",
+        final_response: "The agent completed the synthetic workflow.",
+        tool_calls: [],
+        security_decisions: [],
+        causal_traces: [],
+        outbound_events: [],
+        execution_summary: {
+          audit_persisted: false,
+          audit_error: "Agent execution audit could not be persisted.",
+        },
       },
-    }, 503);
+      503,
+    );
 
     const result = await runSimulation(BACKEND, "supplier_email", false);
     expect(result.run_id).toBe("run-audit-failure-1");
@@ -200,36 +287,42 @@ describe("security decisions come only from the backend", () => {
       mode: "baseline",
       status: "completed",
       timestamp: "2026-12-30T00:00:00Z",
-      events: [{
-        sequence: 1,
-        session_id: "dashboard-session",
-        timestamp: "2026-12-30T00:00:00Z",
-        tool_name: "read_email",
-        decision: "NOT_EVALUATED",
-        policy_ids: [],
-        reason: "Baseline mode does not perform a security-policy evaluation.",
-        explanation: "The inert mock handler ran without the protected dispatcher.",
-        provenance_summary: {},
-        tool_handler_executed: true,
-        tool_result_ok: true,
-      }],
+      events: [
+        {
+          sequence: 1,
+          session_id: "dashboard-session",
+          timestamp: "2026-12-30T00:00:00Z",
+          tool_name: "read_email",
+          decision: "NOT_EVALUATED",
+          policy_ids: [],
+          reason: "Baseline mode does not perform a security-policy evaluation.",
+          explanation: "The inert mock handler ran without the protected dispatcher.",
+          provenance_summary: {},
+          tool_handler_executed: true,
+          tool_result_ok: true,
+        },
+      ],
     });
 
     const audit = await fetchAgentExecutionAudit(BACKEND, "run-baseline-1");
-    expect(audit.events[0].decision).toBe("NOT_EVALUATED");
-    expect(audit.events[0].tool_handler_executed).toBe(true);
+    expect(audit.events[0]?.decision).toBe("NOT_EVALUATED");
+    expect(audit.events[0]?.tool_handler_executed).toBe(true);
   });
 
   it("does not record an approval the backend did not accept", async () => {
     respond({}, 500);
-    await expect(submitReview(BACKEND, "EV-1", { approve: true, note: "" })).rejects.toThrow("not implemented");
+    await expect(submitReview(BACKEND, "EV-1", { approve: true, note: "" })).rejects.toThrow(
+      "not implemented",
+    );
   });
 
   it("sends nothing and changes nothing when approving sample data", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const pending = sampleEvents.find((e) => e.review_status === "pending")!;
-    await expect(submitReview("", pending.id, { approve: true, note: "" })).resolves.toEqual({ sent: false });
+    await expect(submitReview("", pending.id, { approve: true, note: "" })).resolves.toEqual({
+      sent: false,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(pending.decision).toBe("REVIEW");
     expect(pending.review_status).toBe("pending");
@@ -253,7 +346,7 @@ describe("decision activity", () => {
     ]);
   });
 
-  it("keeps empty persisted buckets at zero and uses no sample activity offline", async () => {
+  it("keeps empty persisted buckets at zero and uses sample activity offline", async () => {
     respond({
       interval: "day",
       timezone: "UTC",
@@ -267,13 +360,17 @@ describe("decision activity", () => {
       { allow: 0, block: 0, review: 0 },
       { allow: 0, block: 0, review: 0 },
     ]);
-    await expect(fetchDecisionActivity("")).resolves.toEqual([]);
+    await expect(fetchDecisionActivity("")).resolves.toEqual(sampleStats.activity);
   });
 });
 
 describe("audit log filters", () => {
   it("narrows by status, tool and rule ID together", () => {
-    const rows = filterAuditLogs(sampleEvents, { status: "BLOCK", tool: "read_file", rule: "AS-002" });
+    const rows = filterAuditLogs(sampleEvents, {
+      status: "BLOCK",
+      tool: "read_file",
+      rule: "AS-002",
+    });
     expect(rows.map((e) => e.id)).toEqual(["EV-5010", "EV-5004"]);
   });
 });

@@ -14,6 +14,7 @@ from backend.database.execution_audit import AgentExecutionAuditStore
 from backend.database.evaluations import EvaluationStore
 from backend.llm_planner import LLMPlannerConfig, LLMProtectedAgent
 from backend.mock_tools import MockToolRegistry
+from backend.tests.auth_helpers import override_admin_auth
 
 
 @pytest.fixture
@@ -23,7 +24,10 @@ def client(tmp_path: Path):
     main.audit_store = AuditStore(database)
     main.execution_audit_store = AgentExecutionAuditStore(database)
     main.evaluation_store = EvaluationStore(database)
-    return TestClient(main.app)
+    restore_auth = override_admin_auth(main.app)
+    client = TestClient(main.app)
+    yield client
+    restore_auth()
 
 
 class CountingMockToolRegistry(MockToolRegistry):

@@ -12,10 +12,12 @@ import { useEffect, type ReactNode } from "react";
 
 import { AppHeader } from "@/components/agentshield/app-header";
 import { AppSidebar } from "@/components/agentshield/app-sidebar";
+import { AuthenticationGate } from "@/components/agentshield/auth-gate";
 import { themeScript } from "@/components/agentshield/theme-toggle";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { ConnectionProvider } from "@/lib/agentshield/connection";
+import { AuthProvider } from "@/lib/agentshield/auth";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -135,17 +137,21 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ConnectionProvider>
-        <SidebarProvider>
-          <AppSidebar />
-          <div className="flex min-h-svh min-w-0 flex-1 flex-col">
-            <AppHeader />
-            <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 p-4 md:p-8">
-              {/* Required: nested routes render here. */}
-              <Outlet />
-            </main>
-          </div>
-        </SidebarProvider>
-        <Toaster position="bottom-right" />
+        <AuthProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <div className="flex min-h-svh min-w-0 flex-1 flex-col">
+              <AppHeader />
+              <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 p-4 md:p-8">
+                <AuthenticationGate>
+                  {/* Required: nested routes render here. */}
+                  <Outlet />
+                </AuthenticationGate>
+              </main>
+            </div>
+          </SidebarProvider>
+          <Toaster position="bottom-right" />
+        </AuthProvider>
       </ConnectionProvider>
     </QueryClientProvider>
   );

@@ -57,7 +57,11 @@ function StatCards({ stats }: { stats: DashboardStats }) {
 
 function Overview() {
   const stats = useShieldQuery("stats", fetchDashboardStats);
-  const activity = useShieldQuery("activity", fetchDecisionActivity);
+  const activity = useShieldQuery(
+    "activity",
+    (baseUrl, accessToken) =>
+      fetchDecisionActivity(baseUrl, "hour", 24, accessToken),
+  );
   const events = useShieldQuery("events", fetchExecutionEvents);
 
   return (
@@ -74,18 +78,15 @@ function Overview() {
           </Button>
         }
       />
-      <QueryState query={stats}>
-        {(data) => (
-          <div className="space-y-4">
-            <StatCards stats={data} />
-            <Panel title="Decision activity" description="Persisted gateway decisions grouped by UTC hour">
-              <QueryState query={activity}>
-                {(points) => <ActivityChart data={points} />}
-              </QueryState>
-            </Panel>
-          </div>
-        )}
-      </QueryState>
+      <div className="space-y-4">
+        <QueryState query={stats}>{(data) => <StatCards stats={data} />}</QueryState>
+        <Panel
+          title="Decision activity"
+          description="Gateway decisions grouped by UTC hour"
+        >
+          <QueryState query={activity}>{(points) => <ActivityChart data={points} />}</QueryState>
+        </Panel>
+      </div>
       <Panel
         title="Recent security events"
         description="Latest gateway evaluation audit records"

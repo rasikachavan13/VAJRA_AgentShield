@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from backend.database.db import Database
 from backend.database.audit import AuditStore
 import backend.main as main
+from backend.tests.auth_helpers import override_admin_auth
 
 
 @pytest.fixture
@@ -17,8 +18,10 @@ def isolated_app():
     database_path = str(Path(temporary_directory.name) / "test.db")
     main.database = Database(database_path)
     main.audit_store = AuditStore(main.database)
+    restore_auth = override_admin_auth(main.app)
     client = TestClient(main.app)
     yield client, main.audit_store, database_path
+    restore_auth()
     temporary_directory.cleanup()
 
 
@@ -53,16 +56,17 @@ def test_cors_preflight_allows_dashboard_origins(isolated_app, origin):
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type",
+            "Access-Control-Request-Headers": "authorization, content-type",
         },
     )
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == origin
-    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "access-control-allow-credentials" not in response.headers
     assert "GET" in response.headers["access-control-allow-methods"]
     assert "POST" in response.headers["access-control-allow-methods"]
     assert "content-type" in response.headers["access-control-allow-headers"].lower()
+    assert "authorization" in response.headers["access-control-allow-headers"].lower()
 
 
 @pytest.mark.parametrize(

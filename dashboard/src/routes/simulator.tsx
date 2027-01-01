@@ -7,6 +7,7 @@ import { DecisionBadge } from "@/components/agentshield/decision-badge";
 import { CodeBlock, PageHeader, Panel } from "@/components/agentshield/panel";
 import { Button } from "@/components/ui/button";
 import { fetchAgentExecutionAudit, runSimulation } from "@/lib/agentshield/api";
+import { useAuth } from "@/lib/agentshield/auth";
 import { useConnection, useShieldQuery } from "@/lib/agentshield/connection";
 import { summarizeArgs } from "@/lib/agentshield/format";
 import { scenarios, type Scenario } from "@/lib/agentshield/scenarios";
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/simulator")({
 
 
 function PersistedAudit({ runId }: { runId: string }) {
-  const audit = useShieldQuery(`agent-audit:${runId}`, (base) => fetchAgentExecutionAudit(base, runId), { pollMs: false });
+  const audit = useShieldQuery(`agent-audit:${runId}`, (base, accessToken) => fetchAgentExecutionAudit(base, runId, accessToken), { pollMs: false });
   if (audit.isPending) return <p className="mt-3 text-xs text-muted-foreground">Loading persisted execution audit…</p>;
   if (audit.isError) return <p role="status" className="mt-3 text-xs text-muted-foreground">Persisted audit details unavailable: {audit.error.message}</p>;
   return <div className="mt-3 rounded-xl border bg-card/60 p-3">
@@ -119,7 +120,7 @@ function RunView({ run, sample }: { run: SimulationRun; sample: boolean }) {
             Actual simulated outbound events · {run.outbound_events.length}
           </h3>
           {run.outbound_events.map((event, index) => (
-            <CodeBlock key={String(event.id ?? index)}>{JSON.stringify(event, null, 2)}</CodeBlock>
+            <CodeBlock key={String(event["id"] ?? index)}>{JSON.stringify(event, null, 2)}</CodeBlock>
           ))}
         </section>
       ) : null}
@@ -143,9 +144,10 @@ function RunView({ run, sample }: { run: SimulationRun; sample: boolean }) {
 
 function Lane({ scenario, shield }: { scenario: Scenario; shield: boolean }) {
   const { baseUrl, isSample } = useConnection();
+  const { accessToken } = useAuth();
   const [runCount, setRunCount] = useState(0);
   const mutation = useMutation({
-    mutationFn: () => runSimulation(baseUrl, scenario.id, shield),
+    mutationFn: () => runSimulation(baseUrl, scenario.id, shield, accessToken ?? undefined),
     onSuccess: () => setRunCount((n) => n + 1),
   });
   const Icon = shield ? ShieldCheck : ShieldOff;

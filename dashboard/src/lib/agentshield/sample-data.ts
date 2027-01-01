@@ -189,7 +189,15 @@ function rule(
     ...when.map((line) => `    ${line}`),
     `  action: ${action}`,
   ].join("\n");
-  return { id, name, description, enabled, action, severity, yaml };
+  return {
+    id,
+    name,
+    description,
+    enabled,
+    action,
+    ...(severity !== undefined ? { severity } : {}),
+    yaml,
+  };
 }
 
 export const samplePolicies: PolicyRule[] = [

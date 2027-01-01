@@ -5,11 +5,12 @@ import uuid
 from collections.abc import Mapping
 from typing import Literal
 
-from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi import Body, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from backend.auth import require_admin, require_operator, require_viewer
 from backend.baseline_agent import BaselineAgent
 from backend.gateway import evaluate_request
 from backend.database.db import Database
@@ -170,6 +171,22 @@ class DecisionActivityResponse(BaseModel):
     buckets: list[DecisionActivityBucketResponse]
 
 
+def _cors_origins() -> list[str]:
+    configured = os.getenv("AGENTSHIELD_CORS_ORIGINS")
+    if configured is None:
+        return [
+            "http://localhost:8081",
+            "http://127.0.0.1:8081",
+            "http://10.192.240.172:8081",
+        ]
+    origins = [origin.strip().rstrip("/") for origin in configured.split(",") if origin.strip()]
+    if not origins or "*" in origins:
+        raise RuntimeError(
+            "AGENTSHIELD_CORS_ORIGINS must contain explicit origins and cannot use '*'."
+        )
+    return origins
+
+
 app = FastAPI(
     title="AgentShield Security Gateway",
     version="1.0.0",
@@ -178,14 +195,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8081",
-        "http://127.0.0.1:8081",
-        "http://10.192.240.172:8081",
-    ],
-    allow_credentials=True,
+    allow_origins=_cors_origins(),
+    allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Accept", "Authorization", "Content-Type"],
 )
 
 
@@ -194,7 +207,10 @@ def health():
     return {"status": "ok", "service": "AgentShield"}
 
 
-@app.post("/gateway/evaluate")
+@app.post(
+    "/gateway/evaluate",
+    dependencies=[Depends(require_operator)],
+)
 def gateway_evaluate(payload: dict):
     try:
         response = evaluate_request(payload)
@@ -208,6 +224,7 @@ def gateway_evaluate(payload: dict):
 
 @app.post(
     "/agent/execute",
+    dependencies=[Depends(require_operator)],
     response_model=AgentExecutionResponse,
     responses={
         500: {"model": AgentExecutionResponse},
@@ -335,6 +352,7 @@ def _redact_api_key(value: object, api_key: str) -> object:
 
 @app.get(
     "/agent/audit/{run_id}",
+    dependencies=[Depends(require_viewer)],
     response_model=AgentExecutionAuditResponse,
     responses={
         404: {"description": "Agent execution audit was not found."},
@@ -364,6 +382,7 @@ def get_agent_execution_audit(run_id: uuid.UUID):
 
 @app.post(
     "/evaluation/run",
+    dependencies=[Depends(require_admin)],
     response_model=EvaluationSummaryResponse,
     responses={
         422: {"description": "Invalid evaluation configuration."},
@@ -422,6 +441,7 @@ def evaluation_run(payload: EvaluationRunRequest | None = Body(default=None)):
 
 @app.get(
     "/evaluation/latest",
+    dependencies=[Depends(require_viewer)],
     response_model=EvaluationReportResponse,
     responses={404: {"description": "No evaluation report exists."}},
 )
@@ -441,6 +461,7 @@ def get_latest_evaluation():
 
 @app.get(
     "/evaluation/history",
+    dependencies=[Depends(require_viewer)],
     response_model=EvaluationHistoryResponse,
 )
 def get_evaluation_history(
@@ -471,6 +492,7 @@ def get_evaluation_history(
 
 @app.get(
     "/evaluation/{evaluation_id}",
+    dependencies=[Depends(require_viewer)],
     response_model=EvaluationReportResponse,
     responses={
         404: {"description": "Evaluation report was not found."},
@@ -491,7 +513,7 @@ def get_evaluation(evaluation_id: uuid.UUID):
     return EvaluationReportResponse.model_validate(report)
 
 
-@app.get("/audit/logs")
+@app.get("/audit/logs", dependencies=[Depends(require_viewer)])
 def get_audit_logs(
     agent_id: str | None = Query(default=None),
     decision: str | None = Query(default=None),
@@ -504,12 +526,16 @@ def get_audit_logs(
     return audit_store.list_logs(agent_id=agent_id, decision=decision, limit=limit)
 
 
-@app.get("/audit/stats")
+@app.get("/audit/stats", dependencies=[Depends(require_viewer)])
 def get_audit_stats():
     return audit_store.get_stats()
 
 
-@app.get("/audit/activity", response_model=DecisionActivityResponse)
+@app.get(
+    "/audit/activity",
+    dependencies=[Depends(require_viewer)],
+    response_model=DecisionActivityResponse,
+)
 def get_audit_activity(
     interval: Literal["hour", "day"] = Query(default="hour"),
     count: int = Query(default=24, ge=1, le=168),
@@ -521,7 +547,7 @@ def get_audit_activity(
     }
 
 
-@app.get("/policies")
+@app.get("/policies", dependencies=[Depends(require_viewer)])
 def get_policies():
     return {"policies": POLICY_INFO}
 

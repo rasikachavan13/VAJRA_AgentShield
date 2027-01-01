@@ -82,6 +82,72 @@ $env:AGENTSHEILD_DB_PATH="D:\VAJRA\data\agentshield.db"
 uvicorn backend.main:app --reload
 ```
 
+## OIDC authentication and roles
+
+Every API route except `GET /health` requires an OIDC-issued Bearer access token.
+The backend verifies RS256 signatures against the configured JWKS endpoint and
+requires valid `iss`, `aud`, `sub`, and `exp` claims. It does not issue tokens or
+manage user accounts; configure an OIDC provider to issue JWT access tokens for the
+AgentShield API and include the assigned role in the access token's `roles` claim.
+
+Set these backend environment variables before using protected API routes:
+
+- `AGENTSHIELD_AUTH_ISSUER`: exact token issuer (`iss`) from the identity provider.
+- `AGENTSHIELD_AUTH_AUDIENCE`: API audience expected in the access token.
+- `AGENTSHIELD_AUTH_JWKS_URL`: HTTPS URL for the provider's signing-key set. Loopback
+  HTTP is accepted for local development only.
+- `AGENTSHIELD_AUTH_ROLES_CLAIM`: role claim name; defaults to `roles`.
+- `AGENTSHIELD_CORS_ORIGINS`: comma-separated, exact dashboard origins. Defaults to
+  the existing local dashboard origins; wildcards are rejected.
+
+The dashboard uses OIDC Authorization Code + PKCE as a public client. Configure
+these frontend build variables in Vercel and local `.env` files as needed:
+
+- `VITE_OIDC_AUTHORITY`: OIDC authority/issuer URL.
+- `VITE_OIDC_CLIENT_ID`: public SPA client ID.
+- `VITE_OIDC_SCOPE`: include `openid` and the scopes required to request an access
+  token for the AgentShield API.
+- `VITE_OIDC_RESOURCE`: optional RFC 8707 resource identifier.
+- `VITE_AGENTSHIELD_API_URL`: optional backend base URL; set this to the Render URL
+  for a live deployment.
+
+Register the dashboard root URL as the OIDC redirect URI and configure the provider
+to issue an RS256 JWT access token with the backend audience and `roles` claim.
+Supported role values are `viewer`, `operator`, and `admin`; the backend applies
+role inheritance. The browser client ID, authority, scope, and resource are public
+configuration, not secrets. Never put a client secret, signing key, or backend
+credential in a `VITE_` variable. Access tokens are held in browser memory, not
+local/session storage; users must authenticate again after a page reload.
+
+For local development, use a development OIDC tenant/client and set the same
+verification variables on the backend and public OIDC variables in the dashboard.
+There is no unauthenticated live-API development bypass. With no backend URL, the
+dashboard can still explicitly display its separate sample-data preview. Local
+Vite development permits loopback or same-host backend URLs. In production, the
+backend origin must match `VITE_AGENTSHIELD_API_URL`; this prevents the dashboard
+from forwarding an access token to an arbitrary URL entered in browser settings.
+Production builds without a configured API URL require an explicit sample-mode
+selection instead of silently treating a missing live endpoint as sample data.
+
+Permissions:
+
+| Role | Permissions |
+|---|---|
+| Viewer | Read statistics, policies, audit logs, execution audits, and evaluation reports/history |
+| Operator | Viewer permissions plus `/gateway/evaluate` and `/agent/execute` |
+| Admin | Operator permissions plus `POST /evaluation/run` |
+
+`/health` remains public for hosting checks. Missing authentication configuration
+fails closed with `503`; absent/invalid/expired tokens return `401`; insufficient
+roles return `403`. CORS is not authentication. The API still uses inert mock tools;
+this authentication layer does not make the demonstration backend a production
+tool-execution system. FastAPI's `/docs`, `/redoc`, and `/openapi.json` remain public
+and expose schemas/route descriptions, not protected records; disable them at the
+deployment edge if the API surface itself must be private.
+Sign-out clears only the local browser session; it does not terminate the identity
+provider's SSO session or revoke an already issued access token. Use appropriately
+short-lived tokens and the provider's account/session controls for revocation.
+
 ## API
 
 ### `GET /health`
@@ -361,8 +427,8 @@ Tests use isolated temporary SQLite databases and do not modify `backend/agentsh
 - `/agent/execute` does not connect to real tools, email, files, networks, or external services. Its mock state is isolated per request and is not persisted.
 - Prompt-injection fixture labels are explicit metadata. There is no general semantic, encoded-content, or multilingual injection detector; the scripted results do not establish protection against real-world model behavior.
 - Automated tests use mocked provider responses. A local no-key chat completion was smoke-tested, but not tool calling: the installed `gemma3:4b` model did not advertise tool capability. Verify the specific model and server version before a demonstration.
-- The demonstration API has no authentication or rate limiting. Do not expose it or the Ollama service to untrusted networks without additional deployment controls.
-- CORS is restricted to common local frontend origins; production origins must be explicitly configured.
+- The API now requires OIDC bearer authentication and enforces Viewer, Operator, and Admin roles. It still has no built-in rate limiting or global request-size limit; add gateway/hosting limits before public exposure.
+- Set `AGENTSHIELD_CORS_ORIGINS` to the exact production dashboard origin. CORS does not provide authentication.
 - Policy changes require updating `backend/security/policies.py` and `risk_engine.py`.
 
 ## Isolated Mock Tools

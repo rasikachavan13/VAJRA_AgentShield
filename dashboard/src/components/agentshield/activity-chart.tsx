@@ -1,4 +1,12 @@
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import type { ActivityPoint } from "@/lib/agentshield/types";
 
@@ -10,11 +18,19 @@ const series = [
 
 export function ActivityChart({ data }: { data: ActivityPoint[] }) {
   if (data.length === 0 || data.every((point) => point.allow + point.block + point.review === 0)) {
-    return <p className="py-16 text-center text-sm text-muted-foreground">No persisted gateway decisions in this period.</p>;
+    return (
+      <p className="py-16 text-center text-sm text-muted-foreground">
+        No decision activity in this period.
+      </p>
+    );
   }
   return (
     <>
-      <div className="h-64">
+      <div
+        className="h-64 min-w-0 w-full"
+        role="img"
+        aria-label={`Decision activity over time across ${data.length} time buckets`}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ left: -20, right: 8, top: 8 }}>
             <defs>
@@ -26,13 +42,38 @@ export function ActivityChart({ data }: { data: ActivityPoint[] }) {
               ))}
             </defs>
             <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis dataKey="label" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+            <XAxis
+              dataKey="label"
+              stroke="var(--muted-foreground)"
+              fontSize={11}
+              tickLine={false}
+              axisLine={false}
+            />
+            <YAxis
+              stroke="var(--muted-foreground)"
+              fontSize={11}
+              tickLine={false}
+              axisLine={false}
+            />
             <Tooltip
-              contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, fontSize: 12 }}
+              contentStyle={{
+                background: "var(--popover)",
+                border: "1px solid var(--border)",
+                borderRadius: 12,
+                fontSize: 12,
+              }}
             />
             {series.map((s) => (
-              <Area key={s.key} isAnimationActive={false} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2} fill={`url(#fill-${s.key})`} />
+              <Area
+                key={s.key}
+                isAnimationActive={false}
+                type="monotone"
+                dataKey={s.key}
+                name={s.name}
+                stroke={s.color}
+                strokeWidth={2}
+                fill={`url(#fill-${s.key})`}
+              />
             ))}
           </AreaChart>
         </ResponsiveContainer>

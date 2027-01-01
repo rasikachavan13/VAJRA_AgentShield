@@ -9,6 +9,7 @@ import backend.main as main
 from backend.database.audit import AuditStore
 from backend.database.db import Database
 from backend.database.evaluations import EvaluationStore
+from backend.tests.auth_helpers import override_admin_auth
 
 
 @pytest.fixture
@@ -17,7 +18,10 @@ def client(tmp_path: Path):
     main.database = database
     main.audit_store = AuditStore(database)
     main.evaluation_store = EvaluationStore(database)
-    return TestClient(main.app)
+    restore_auth = override_admin_auth(main.app)
+    client = TestClient(main.app)
+    yield client
+    restore_auth()
 
 
 def _run(client: TestClient, scenario_ids: list[str] | None = None):

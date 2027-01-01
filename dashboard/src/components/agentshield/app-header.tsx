@@ -15,17 +15,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { checkHealth, normalizeBaseUrl } from "@/lib/agentshield/api";
+import { useAuth } from "@/lib/agentshield/auth";
 import { useConnection } from "@/lib/agentshield/connection";
 import { cn } from "@/lib/utils";
 
 import { ThemeToggle } from "./theme-toggle";
 
 function ConnectionStatus() {
-  const { baseUrl, ready, isSample } = useConnection();
+  const { baseUrl, ready, isSample, isTrustedBackend } = useConnection();
   const health = useQuery({
     queryKey: ["agentshield", "health", baseUrl],
     queryFn: () => checkHealth(baseUrl),
-    enabled: ready && !isSample,
+    enabled: ready && !isSample && isTrustedBackend,
     refetchInterval: 15_000,
     retry: false,
   });
@@ -34,16 +35,23 @@ function ConnectionStatus() {
     ? ["Starting", "text-muted-foreground"]
     : isSample
       ? ["Sample data", "text-review"]
-      : health.isError
-        ? ["Backend unreachable", "text-block"]
-        : health.data
-          ? ["Backend connected", "text-allow"]
-          : ["Connecting", "text-muted-foreground"];
+      : !baseUrl
+        ? ["Backend not configured", "text-review"]
+        : !isTrustedBackend
+          ? ["Backend URL not trusted", "text-block"]
+          : health.isError
+            ? ["Backend unreachable", "text-block"]
+            : health.data
+              ? ["Backend connected", "text-allow"]
+              : ["Connecting", "text-muted-foreground"];
 
   return (
     <span
       data-testid="connection-status"
-      className={cn("inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs font-medium", tone)}
+      className={cn(
+        "inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs font-medium",
+        tone,
+      )}
     >
       <span className="size-2 rounded-full bg-current" aria-hidden />
       {label}
@@ -59,7 +67,8 @@ function ConnectionForm({ onDone }: { onDone: () => void }) {
 
   const validUrl = () => {
     const url = normalizeBaseUrl(value);
-    if (!url) setMessage({ ok: false, text: "Enter a full address, such as http://localhost:8000" });
+    if (!url)
+      setMessage({ ok: false, text: "Enter a full address, such as http://localhost:8000" });
     return url;
   };
 
@@ -71,7 +80,10 @@ function ConnectionForm({ onDone }: { onDone: () => void }) {
       const health = await checkHealth(url);
       setMessage({ ok: true, text: `Connected. Backend status: ${health.status}` });
     } catch (error) {
-      setMessage({ ok: false, text: error instanceof Error ? error.message : "Connection failed." });
+      setMessage({
+        ok: false,
+        text: error instanceof Error ? error.message : "Connection failed.",
+      });
     } finally {
       setTesting(false);
     }
@@ -126,6 +138,7 @@ function ConnectionForm({ onDone }: { onDone: () => void }) {
 export function AppHeader() {
   const [open, setOpen] = useState(false);
   const { isSample, ready } = useConnection();
+  const auth = useAuth();
 
   return (
     <>
@@ -136,6 +149,24 @@ export function AppHeader() {
         </span>
         <div className="ml-auto flex items-center gap-2">
           <ConnectionStatus />
+          {!isSample ? (
+            <>
+              <span
+                data-testid="auth-status"
+                className={cn(
+                  "hidden rounded-full border bg-card px-3 py-1.5 text-xs font-medium sm:inline-flex",
+                  auth.status === "authenticated" ? "text-allow" : "text-review",
+                )}
+              >
+                {auth.status === "authenticated" ? "Authenticated" : "Sign-in required"}
+              </span>
+              {auth.status === "authenticated" ? (
+                <Button variant="outline" size="sm" onClick={() => void auth.signOut()}>
+                  Sign out
+                </Button>
+              ) : null}
+            </>
+          ) : null}
           <ThemeToggle />
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>

@@ -10,19 +10,74 @@ Start the FastAPI service from the project root:
 uvicorn backend.main:app --reload
 ```
 
-In the dashboard, open **Backend** in the top bar, enter `http://127.0.0.1:8000`, choose **Test connection**, then **Save**.
+Configure a development OIDC provider before calling protected API routes. Register
+the dashboard root (`http://localhost:8081/` or `http://127.0.0.1:8081/`) as an
+allowed redirect URI, use a public SPA client with Authorization Code + PKCE, and
+issue an RS256 JWT access token for the AgentShield API. The access token must
+contain the configured API audience and a `roles` claim.
 
-An empty URL means preview/sample-data mode. When a backend URL is configured, API failures are shown as errors; the dashboard does not silently replace failed live requests with sample data.
+Set backend environment variables `AGENTSHIELD_AUTH_ISSUER`,
+`AGENTSHIELD_AUTH_AUDIENCE`, and `AGENTSHIELD_AUTH_JWKS_URL`. Optionally set
+`AGENTSHIELD_AUTH_ROLES_CLAIM` (default `roles`) and
+`AGENTSHIELD_CORS_ORIGINS` (comma-separated exact origins). Loopback HTTP is
+accepted for local issuer/JWKS URLs; non-loopback URLs must use HTTPS.
+
+Set dashboard build variables `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`, and
+`VITE_OIDC_SCOPE`; `VITE_OIDC_RESOURCE` is optional. Set
+`VITE_AGENTSHIELD_API_URL` to the backend base URL for live production builds. The
+OIDC client ID and these URLs/scopes are public configuration, not credentials.
+Do not use a client secret or put signing keys or privileged tokens in `VITE_`
+variables. Tokens are kept in memory, so a page reload requires authentication
+again. There is no unauthenticated live-API bypass.
+
+In production, the live backend origin must match the origin in
+`VITE_AGENTSHIELD_API_URL` before a token is forwarded. Local Vite development
+permits loopback or same-host backends. A production build with no API URL does
+not silently default to sample data; select sample mode explicitly if desired.
+
+In local development, an empty URL defaults to preview/sample-data mode. When a
+backend URL is configured, API failures are shown as errors; the dashboard does
+not silently replace failed live requests with sample data.
 
 ## CORS
 
-The backend uses an explicit origin allowlist (there is no wildcard origin). The current entries in `backend/main.py` are:
+The backend uses an explicit origin allowlist (there is no wildcard origin).
+Production deployments should set `AGENTSHIELD_CORS_ORIGINS` to the exact
+dashboard origin. The local defaults in `backend/main.py` are:
 
 - `http://localhost:8081`
 - `http://127.0.0.1:8081`
 - `http://10.192.240.172:8081` (configured LAN dashboard origin)
 
-CORS allows `GET` and `POST` requests, credentials, and request headers. CORS is a browser cross-origin rule, not authentication or authorization; it does not prevent non-browser clients from calling the API.
+CORS allows `GET` and `POST` requests and the `Authorization` header. Cookie
+credentials are disabled. CORS is a browser cross-origin rule, not authentication
+or authorization; it does not prevent non-browser clients from calling the API.
+
+## Authentication and authorization
+
+All API routes except `GET /health` require an OIDC access token in the
+`Authorization: Bearer <token>` header. The backend validates the RS256 signature
+using the configured JWKS endpoint and requires valid issuer, audience, subject,
+and expiration claims. Missing/invalid/expired tokens return `401`; a valid token
+without sufficient role returns `403`; missing backend auth configuration fails
+closed with `503`.
+
+Roles are read from the access token's `roles` claim by default. The backend
+accepts `viewer`, `operator`, and `admin` (case-insensitive), with inheritance:
+
+| Role | Protected access |
+|---|---|
+| Viewer | Read statistics, policies, audit logs, execution audits, and evaluation reports/history |
+| Operator | Viewer access plus `/gateway/evaluate` and `/agent/execute` |
+| Admin | Operator access plus `POST /evaluation/run` |
+
+The identity provider is responsible for user authentication and role assignment.
+The backend does not issue tokens or manage users. `/health` is public for hosting
+health checks. FastAPI's `/docs`, `/redoc`, and `/openapi.json` also remain public
+and expose API schemas and route descriptions, not protected records.
+Dashboard sign-out clears local browser state only; it does not revoke a copied
+access token or end the identity provider's SSO session. Use short-lived access
+tokens and the provider's account/session controls for revocation.
 
 ## Actual backend endpoints
 
@@ -77,4 +132,8 @@ CORS allows `GET` and `POST` requests, credentials, and request headers. CORS is
 
 ## Security note
 
-This demonstration backend does not provide user authentication or rate limiting. CORS does not substitute for either control. Do not expose the backend publicly or connect it to production tools. Avoid sending sensitive real data to an LLM provider unless its use has been appropriately approved.
+Authentication and role checks do not add rate limiting, a global request-size
+limit, or real tool isolation. Put rate and request-size limits at the hosting
+gateway before public exposure. The backend's tools remain inert mocks, and
+optional LLM-protected mode sends task/history data to the configured provider;
+avoid sensitive real data unless that provider and its data handling are approved.

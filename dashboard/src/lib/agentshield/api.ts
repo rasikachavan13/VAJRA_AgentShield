@@ -1,8 +1,31 @@
 /** Typed adapter for the actual AgentShield FastAPI contract. */
 import { z } from "zod";
 import { AUTH_REQUIRED_EVENT } from "./auth";
-import { sampleEvents, samplePolicies, sampleSimulation, sampleStats, sampleTraces } from "./sample-data";
-import { decisionActivityResponseSchema, eventSchema, policySchema, simulationSchema, statsSchema, traceSchema, traceSummarySchema, type ActivityPoint, type CausalTrace, type DashboardStats, type ExecutionEvent, type PolicyRule, type SimulationRun, type TraceSummary } from "./types";
+import {
+  sampleEvents,
+  samplePolicies,
+  sampleSimulation,
+  sampleStats,
+  sampleTraces,
+} from "./sample-data";
+import {
+  agentExecutionAuditFeedEventSchema,
+  decisionActivityResponseSchema,
+  eventSchema,
+  policySchema,
+  simulationSchema,
+  statsSchema,
+  traceSchema,
+  traceSummarySchema,
+  type ActivityPoint,
+  type AgentExecutionAuditFeedEvent,
+  type CausalTrace,
+  type DashboardStats,
+  type ExecutionEvent,
+  type PolicyRule,
+  type SimulationRun,
+  type TraceSummary,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
@@ -193,6 +216,21 @@ export async function fetchAgentExecutionAudit(baseUrl: string, runId: string, a
     run_id: z.string(), agent_id: z.string(), session_id: z.string(), mode: z.enum(["baseline", "protected", "llm_protected"]), status: z.enum(["completed", "blocked", "failed"]), timestamp: z.string(),
     events: z.array(z.object({ sequence: z.number(), session_id: z.string(), timestamp: z.string(), tool_name: z.string(), decision: z.enum(["ALLOW", "BLOCK", "NOT_EVALUATED"]), policy_ids: z.array(z.string()), reason: z.string(), explanation: z.string(), provenance_summary: z.record(z.string(), z.unknown()), tool_handler_executed: z.boolean(), tool_result_ok: z.boolean().nullable() })),
   }), undefined, undefined, accessToken);
+}
+
+export async function fetchAgentExecutionAuditEvents(
+  baseUrl: string,
+  accessToken?: string,
+): Promise<AgentExecutionAuditFeedEvent[]> {
+  if (!baseUrl) throw new ApiError("Execution audit feed requires a connected backend.");
+  return request(
+    baseUrl,
+    "/agent/audit?limit=100",
+    z.array(agentExecutionAuditFeedEventSchema),
+    undefined,
+    undefined,
+    accessToken,
+  );
 }
 
 export async function runSimulation(baseUrl: string, scenarioId: string, shield: boolean, accessToken?: string): Promise<SimulationRun> {

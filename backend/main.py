@@ -85,6 +85,14 @@ class AgentExecutionAuditEventResponse(BaseModel):
     tool_result_ok: bool | None
 
 
+class AgentExecutionAuditFeedEventResponse(AgentExecutionAuditEventResponse):
+    run_id: str
+    agent_id: str
+    mode: AgentExecutionMode
+    status: Literal["completed", "blocked", "failed"]
+    run_timestamp: str
+
+
 class AgentExecutionAuditResponse(BaseModel):
     run_id: str
     agent_id: str
@@ -348,6 +356,34 @@ def _redact_api_key(value: object, api_key: str) -> object:
             for key, item in value.items()
         }
     return value
+
+
+@app.get(
+    "/agent/audit",
+    dependencies=[Depends(require_viewer)],
+    response_model=list[AgentExecutionAuditFeedEventResponse],
+    responses={
+        503: {"description": "Agent execution audit storage is unavailable."},
+    },
+)
+def list_agent_execution_audit_events(
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    try:
+        records = execution_audit_store.list_events(limit)
+    except sqlite3.Error as exc:
+        logger.error(
+            "Agent execution audit feed lookup failed (error_type=%s)",
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Agent execution audit storage is unavailable.",
+        )
+    return [
+        AgentExecutionAuditFeedEventResponse.model_validate(record)
+        for record in records
+    ]
 
 
 @app.get(

@@ -41,6 +41,36 @@ export const eventSchema = z.object({
 });
 export type ExecutionEvent = z.infer<typeof eventSchema>;
 
+export const agentExecutionAuditDecisionSchema = z.enum(["ALLOW", "BLOCK", "NOT_EVALUATED"]);
+export type AgentExecutionAuditDecision = z.infer<typeof agentExecutionAuditDecisionSchema>;
+
+export const agentExecutionAuditFeedEventSchema = z.object({
+  run_id: z.string(),
+  agent_id: z.string(),
+  session_id: z.string(),
+  mode: z.enum(["baseline", "protected", "llm_protected"]),
+  status: z.enum(["completed", "blocked", "failed"]),
+  run_timestamp: z.string(),
+  sequence: z.number().int().min(1),
+  timestamp: z.string(),
+  tool_name: z.string(),
+  decision: agentExecutionAuditDecisionSchema,
+  policy_ids: z.array(z.string()),
+  reason: z.string(),
+  explanation: z.string(),
+  provenance_summary: z.object({
+    trust_classification: z.enum(["trusted", "untrusted"]).optional(),
+    sensitivity_classification: z.enum(["public", "sensitive"]).optional(),
+    destination_trust_classification: z.enum(["trusted", "untrusted"]).optional(),
+    provenance_complete: z.boolean().optional(),
+    contains_untrusted_instructions: z.boolean().optional(),
+    instruction_influence: z.boolean().optional(),
+  }),
+  tool_handler_executed: z.boolean(),
+  tool_result_ok: z.boolean().nullable(),
+});
+export type AgentExecutionAuditFeedEvent = z.infer<typeof agentExecutionAuditFeedEventSchema>;
+
 export const traceSummarySchema = z.object({ id: z.string(), title: z.string(), agent: z.string(), created_at: z.string(), decision: decisionSchema });
 export type TraceSummary = z.infer<typeof traceSummarySchema>;
 export const traceSchema = traceSummarySchema.extend({

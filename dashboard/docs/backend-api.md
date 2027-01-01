@@ -85,11 +85,12 @@ tokens and the provider's account/session controls for revocation.
 |---|---|---|
 | GET | `/health` | Connection status |
 | GET | `/audit/stats` | Gateway totals: requests, allowed, blocked, review and high-risk |
-| GET | `/audit/logs` | Gateway audit table and monitor |
+| GET | `/audit/logs` | Gateway decision records used by the overview |
 | GET | `/audit/activity` | Persisted gateway decision counts by time bucket |
 | GET | `/policies` | Policy IDs, names and descriptions |
 | POST | `/gateway/evaluate` | Available backend evaluation endpoint (not currently exposed as a dashboard form) |
 | POST | `/agent/execute` | Synthetic agent execution in baseline, protected, or optional LLM-protected mode |
+| GET | `/agent/audit?limit=100` | Persisted agent execution events for Audit and Monitor |
 | GET | `/agent/audit/{run_id}` | Persisted audit events for a specific execution run |
 | POST | `/evaluation/run` | Deterministic synthetic evaluation endpoint (available in API; no dedicated dashboard control yet) |
 | GET | `/evaluation/latest` | Latest evaluation metrics |
@@ -115,6 +116,7 @@ tokens and the provider's account/session controls for revocation.
 - `POST /gateway/evaluate` accepts a JSON object with required `agent_id`, `session_id`, `tool_name`, and `action`. `agent_id`, `tool_name`, and `action` must be non-empty strings up to 128 characters; `session_id` is required for audit persistence. Optional fields are `parameters` (object, default `{}`), `requested_resource` (string up to 512 characters, default `""`), `sensitivity` (`low`, `medium`, or `high`, default `low`), and `previous_actions` (up to 100 strings, default `[]`). The endpoint returns the evaluation decision, risk details, triggered policies, reason, request ID, and timestamp.
 - `POST /agent/execute` requires a JSON object with `agent_id`, `session_id`, `mode`, and `task`. IDs must be 1–128 characters; `task` must be 1–10,000 characters. `mode` is `baseline`, `protected`, or `llm_protected`. Extra request fields are rejected. The response includes tool calls, decisions, causal traces, outbound events, and an execution summary; an audit record is persisted for each run when storage is available.
 - `GET /agent/audit/{run_id}` takes a UUID path parameter and returns persisted run metadata and decision events. The audit contains summaries, not raw tool arguments or original document bodies.
+- `GET /agent/audit` accepts `limit` (default `100`, range `1..500`) and returns persisted execution events newest first, including run metadata, decisions, policy IDs, explanations, and provenance summaries. It does not return raw tool arguments or results; `NOT_EVALUATED` remains distinct from `ALLOW`.
 - `POST /evaluation/run` accepts an optional JSON body with optional `scenario_ids` (up to 32 unique IDs, each non-empty and at most 64 characters). Omitted IDs run the built-in corpus; supplied IDs must belong to it. Unknown IDs return 422.
 - `GET /evaluation/history` accepts `limit` (default `20`, range `1..100`) and `offset` (default `0`, minimum `0`).
 - `GET /evaluation/{evaluation_id}` takes a UUID path parameter and returns 404 if no report matches.

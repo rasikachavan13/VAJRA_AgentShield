@@ -93,6 +93,7 @@ def _headers(private_key, roles, **claims):
         ("get", "/evaluation/latest", None),
         ("get", "/evaluation/history", None),
         ("get", f"/evaluation/{uuid4()}", None),
+        ("get", "/agent/audit", None),
         ("get", f"/agent/audit/{uuid4()}", None),
         ("post", "/gateway/evaluate", {"agent_id": "a"}),
         (
@@ -167,6 +168,7 @@ def test_valid_viewer_can_read_but_cannot_mutate_or_execute(auth_client):
     assert client.get("/audit/activity", headers=headers).status_code == 200
     assert client.get("/policies", headers=headers).status_code == 200
     assert client.get("/evaluation/history", headers=headers).status_code == 200
+    assert client.get("/agent/audit", headers=headers).status_code == 200
     assert client.get(f"/agent/audit/{uuid4()}", headers=headers).status_code == 404
     assert client.post(
         "/gateway/evaluate",

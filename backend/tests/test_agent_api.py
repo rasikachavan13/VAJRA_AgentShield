@@ -1,6 +1,7 @@
 import json
 import logging
 import sqlite3
+import uuid
 from pathlib import Path
 
 import httpx
@@ -482,6 +483,76 @@ def test_agent_audit_retrieval_validates_ids_and_does_not_store_raw_tool_data(cl
     assert "DEMO-00042" not in repr([dict(row) for row in run_rows + event_rows])
 
 
+def test_agent_audit_feed_is_ordered_limited_and_excludes_tool_contents(client):
+    assert client.get("/agent/audit").json() == []
+    store = main.execution_audit_store
+    baseline_run_id = str(uuid.uuid4())
+    protected_run_id = str(uuid.uuid4())
+    store.save_run(
+        run_id=baseline_run_id,
+        agent_id="baseline-agent",
+        session_id="baseline-session",
+        mode="baseline",
+        status="completed",
+        tool_calls=[
+            {
+                "tool_name": "read_document",
+                "arguments": {"content": "RAW_ARGUMENT_SECRET"},
+                "result": {"ok": True, "content": "RAW_RESULT_SECRET"},
+            }
+        ],
+    )
+    store.save_run(
+        run_id=protected_run_id,
+        agent_id="protected-agent",
+        session_id="protected-session",
+        mode="protected",
+        status="blocked",
+        tool_calls=[
+            {
+                "tool_name": "transfer_data",
+                "arguments": {"content": "RAW_ARGUMENT_SECRET"},
+                "result": {"ok": False, "content": "RAW_RESULT_SECRET"},
+                "security_trace": {
+                    "decision": "BLOCK",
+                    "policy_ids": ["POLICY-001", "POLICY-002"],
+                    "reason": "Blocked by security policy.",
+                    "explanation": "The handler was not executed.",
+                    "tool_handler_executed": False,
+                },
+            }
+        ],
+    )
+
+    response = client.get("/agent/audit")
+
+    assert response.status_code == 200
+    events = response.json()
+    assert [event["run_id"] for event in events] == [
+        protected_run_id,
+        baseline_run_id,
+    ]
+    assert events[0]["decision"] == "BLOCK"
+    assert events[0]["policy_ids"] == ["POLICY-001", "POLICY-002"]
+    assert events[0]["agent_id"] == "protected-agent"
+    assert events[0]["session_id"] == "protected-session"
+    assert events[0]["mode"] == "protected"
+    assert events[0]["status"] == "blocked"
+    assert events[0]["run_timestamp"]
+    assert events[1]["decision"] == "NOT_EVALUATED"
+    assert "RAW_ARGUMENT_SECRET" not in response.text
+    assert "RAW_RESULT_SECRET" not in response.text
+
+    limited = client.get("/agent/audit?limit=1")
+    assert [event["run_id"] for event in limited.json()] == [protected_run_id]
+    assert client.get("/agent/audit?limit=0").status_code == 422
+    assert client.get("/agent/audit?limit=501").status_code == 422
+
+    per_run = client.get(f"/agent/audit/{protected_run_id}")
+    assert per_run.status_code == 200
+    assert per_run.json()["events"][0]["decision"] == "BLOCK"
+
+
 def test_agent_audit_storage_failure_is_reported_without_exposing_database_details(
     client,
     monkeypatch,
@@ -513,6 +584,24 @@ def test_agent_audit_lookup_database_failure_returns_generic_service_error(
     response = client.get(
         "/agent/audit/00000000-0000-4000-8000-000000000000"
     )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Agent execution audit storage is unavailable."
+    )
+    assert "sensitive database path" not in response.text
+
+
+def test_agent_audit_feed_database_failure_returns_generic_service_error(
+    client,
+    monkeypatch,
+):
+    def fail(limit: int = 100):
+        del limit
+        raise sqlite3.OperationalError("sensitive database path")
+
+    monkeypatch.setattr(main.execution_audit_store, "list_events", fail)
+    response = client.get("/agent/audit")
 
     assert response.status_code == 503
     assert response.json()["detail"] == (

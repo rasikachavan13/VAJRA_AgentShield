@@ -84,6 +84,41 @@ class AgentExecutionAuditStore:
             "events": [_event_from_row(row) for row in rows],
         }
 
+    def list_events(self, limit: int = 100) -> list[dict[str, object]]:
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT r.run_id, r.agent_id, r.session_id, r.mode, r.status,
+                       r.timestamp AS run_timestamp, e.sequence, e.timestamp,
+                       e.tool_name, e.decision, e.policy_ids_json,
+                       e.reason, e.explanation, e.provenance_summary_json,
+                       e.tool_handler_executed, e.tool_result_ok
+                FROM agent_execution_audit_events AS e
+                JOIN agent_execution_runs AS r ON r.run_id = e.run_id
+                ORDER BY e.timestamp DESC, r.timestamp DESC, r.run_id DESC,
+                         e.sequence DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                **{
+                    key: row[key]
+                    for key in (
+                        "run_id",
+                        "agent_id",
+                        "session_id",
+                        "mode",
+                        "status",
+                        "run_timestamp",
+                    )
+                },
+                **_event_from_row(row),
+            }
+            for row in rows
+        ]
+
     @staticmethod
     def _event_values(
         run_id: str,

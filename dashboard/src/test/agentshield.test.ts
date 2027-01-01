@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   fetchAgentExecutionAudit,
+  fetchAgentExecutionAuditEvents,
   fetchCausalTrace,
   fetchDecisionActivity,
   fetchExecutionEvents,
@@ -307,6 +308,53 @@ describe("security decisions come only from the backend", () => {
     const audit = await fetchAgentExecutionAudit(BACKEND, "run-baseline-1");
     expect(audit.events[0]?.decision).toBe("NOT_EVALUATED");
     expect(audit.events[0]?.tool_handler_executed).toBe(true);
+  });
+
+  it("fetches the persisted execution feed with auth and preserves NOT_EVALUATED", async () => {
+    const feed = [
+      {
+        run_id: "run-baseline-1",
+        agent_id: "agentshield-dashboard",
+        session_id: "dashboard-session",
+        mode: "baseline",
+        status: "completed",
+        run_timestamp: "2026-12-30T00:00:00Z",
+        sequence: 1,
+        timestamp: "2026-12-30T00:00:00Z",
+        tool_name: "read_email",
+        decision: "NOT_EVALUATED",
+        policy_ids: [],
+        reason: "Baseline mode does not perform a security-policy evaluation.",
+        explanation: "The inert mock handler ran without the protected dispatcher.",
+        provenance_summary: {},
+        tool_handler_executed: true,
+        tool_result_ok: true,
+        arguments: { secret: "must not reach the UI" },
+        result: { secret: "must not reach the UI" },
+      },
+    ];
+    const fetchMock = vi.fn<typeof fetch>(
+      async (_input, _init) => new Response(JSON.stringify(feed), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const events = await fetchAgentExecutionAuditEvents(BACKEND, "viewer-access-token");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BACKEND}/agent/audit?limit=100`);
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe(
+      "Bearer viewer-access-token",
+    );
+    expect(events[0]?.decision).toBe("NOT_EVALUATED");
+    expect(events[0]).not.toHaveProperty("arguments");
+    expect(events[0]).not.toHaveProperty("result");
+  });
+
+  it("returns a genuine empty execution feed and does not substitute sample events", async () => {
+    respond([]);
+    await expect(fetchAgentExecutionAuditEvents(BACKEND)).resolves.toEqual([]);
+    await expect(fetchAgentExecutionAuditEvents("")).rejects.toThrow(
+      "requires a connected backend",
+    );
   });
 
   it("does not record an approval the backend did not accept", async () => {

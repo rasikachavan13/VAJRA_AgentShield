@@ -1,535 +1,454 @@
-# 🛡️ VAJRA AgentShield
+# VAJRA AgentShield 🛡️
 
-### Runtime Security and Policy Enforcement for Autonomous AI Agents
+### AI Agent Runtime Security & Governance Platform
 
-\<p align="center">
-&#x20; \<img src="assets/images/agentshield-hero.png" alt="VAJRA AgentShield — Runtime Security for AI Agents" width="100%">
-\</p>
+**Secure the Actions. Govern the Agent.**
 
-\<p align="center">
-&#x20; \<strong>Secure the actions, not just the intelligence.\</strong>
-\</p>
+VAJRA AgentShield is an AI Agent Runtime Security Gateway designed to monitor, evaluate, and control AI agent tool execution at runtime. It helps prevent unauthorized actions, prompt-injection-driven attacks, sensitive data exposure, and unsafe tool interactions through policy-based enforcement, identity verification, role-based access control, and persistent execution auditing.
 
-\<p align="center">
-&#x20; \<a href="[https://rasikachavan13-vajra-agentshield-dashboard.rasika13aug.workers.dev](https://rasikachavan13-vajra-agentshield-dashboard.rasika13aug.workers.dev)">Live Dashboard\</a> ·
-&#x20; \<a href="#architecture">Architecture\</a> ·
-&#x20; \<a href="#getting-started">Getting Started\</a> ·
-&#x20; \<a href="#security-evaluation">Evaluation\</a> ·
-&#x20; \<a href="#api-reference">API Reference\</a>
-\</p>
-
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Project-VAJRA%20AgentShield-00BCEB?style=for-the-badge](https://img.shields.io/badge/Project-VAJRA%20AgentShield-00BCEB?style=for-the-badge)" alt="Project">
-&#x20; \<img src="[https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)" alt="FastAPI">
-&#x20; \<img src="[https://img.shields.io/badge/Frontend-TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white](https://img.shields.io/badge/Frontend-TypeScript-3178C6?style=for-the-badge\&logo=typescript\&logoColor=white)" alt="TypeScript">
-&#x20; \<img src="[https://img.shields.io/badge/Authentication-Auth0-EB5424?style=for-the-badge&logo=auth0&logoColor=white](https://img.shields.io/badge/Authentication-Auth0-EB5424?style=for-the-badge\&logo=auth0\&logoColor=white)" alt="Auth0">
-&#x20; \<img src="[https://img.shields.io/badge/Database-SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white](https://img.shields.io/badge/Database-SQLite-003B57?style=for-the-badge\&logo=sqlite\&logoColor=white)" alt="SQLite">
-\</p>
+Rather than blindly trusting an AI agent's decisions, AgentShield verifies what the agent attempts to execute and determines whether an action should be **ALLOWED, BLOCKED, or reviewed**.
 
 ---
 
-## 1. Overview
+## 🚀 Project Overview
 
-Autonomous AI agents are evolving beyond conversational systems. They can interact with external tools, process documents, access information, and execute operations on behalf of users.
+As AI agents become increasingly capable of interacting with external tools, APIs, files, and services, they introduce new security risks.
 
-However, increased autonomy introduces a serious security challenge.
+An agent influenced by malicious instructions may attempt to:
 
-**What happens when an AI agent follows malicious instructions embedded inside an otherwise trusted source?**
+- Access confidential information.
+- Execute unauthorized tool calls.
+- Transfer sensitive information to untrusted destinations.
+- Perform actions beyond its assigned permissions.
+- Follow malicious instructions embedded in untrusted content.
 
-An agent may be manipulated through indirect prompt injection, potentially causing it to access sensitive information, invoke unauthorized tools, or attempt unintended data transfers.
+Traditional application security mechanisms do not always provide sufficient visibility into an agent's runtime decisions.
 
-Traditional content-level safety mechanisms are not sufficient to establish whether every requested tool operation should be permitted.
+**VAJRA AgentShield addresses this challenge by introducing a security enforcement layer between AI agents and their tool execution environment.**
 
-**VAJRA AgentShield** addresses this challenge through runtime security, policy-based decision-making, and controlled tool execution.
-
-It is designed to inspect agent operations, evaluate security policies, enforce decisions before protected tool execution, and maintain an auditable record of security events.
-
-### Core principle
-
-> An intelligent agent should not automatically be an authorized agent.
+It evaluates tool execution requests, applies security policies, records decisions, and prevents unsafe operations before their handlers execute.
 
 ---
 
-## 2. The Problem
+## 🎯 Key Features
 
-Consider an AI agent instructed to summarize an email.
+### 1. Runtime Security Gateway
+- Evaluates agent tool execution requests.
+- Applies configurable security policies.
+- Supports ALLOW, BLOCK, and REVIEW decisions.
+- Prevents unauthorized tool execution.
+- Maintains visibility into runtime security decisions.
 
-The email appears legitimate but contains hidden or indirect malicious instructions asking the agent to:
+### 2. Prompt Injection Protection
+- Identifies untrusted input and suspicious instruction flows.
+- Tracks provenance of sensitive and untrusted data.
+- Prevents unsafe operations involving untrusted content.
+- Blocks simulated data-exfiltration attempts before handler execution.
 
-1. Access a confidential document.
-2. Extract sensitive information.
-3. Send that information to an unauthorized recipient.
+### 3. Policy-Based Enforcement
+- Centralized security policy evaluation.
+- Policy identifiers associated with enforcement decisions.
+- Decision reasons and execution context.
+- Separation between policy evaluation and actual tool execution.
 
-The agent may interpret these instructions as part of its task and attempt to execute them.
+### 4. Authentication and Authorization
+Integrated with Auth0 using OpenID Connect (OIDC).
 
-This creates several security risks:
+- JWT access-token validation.
+- Issuer and audience verification.
+- JWKS-based signature verification.
+- Role-Based Access Control (RBAC).
+- Viewer and Admin role separation.
+- Protected API endpoints.
 
-- Indirect prompt injection.
-- Unauthorized tool invocation.
-- Sensitive information exposure.
-- Uncontrolled agent actions.
-- Insufficient execution visibility.
-- Lack of traceable security decisions.
+### 5. Agent Execution Auditing
+- Persistent agent execution audit records.
+- ALLOW, BLOCK, and NOT_EVALUATED decision tracking.
+- Policy identifiers and decision explanations.
+- Tool execution and handler status.
+- Run and trace metadata.
+- Newest-first audit event retrieval.
 
-The central problem is that **an agent's ability to perform an operation should not automatically imply permission to perform it.**
+### 6. Security Monitoring Dashboard
+- Security overview and metrics.
+- Runtime activity visualization.
+- Agent execution monitoring.
+- Audit event feed.
+- Policy enforcement visibility.
+- Detailed execution traces.
+
+### 7. Evaluation and Testing
+- Automated security evaluation scenarios.
+- Attack and benign scenario coverage.
+- Baseline versus protected execution comparison.
+- Attack success and blocking metrics.
+- False-positive and legitimate-task success measurements.
 
 ---
 
-## 3. Our Solution
+## 🏗️ System Architecture
 
-VAJRA AgentShield introduces a security enforcement layer between autonomous agent behaviour and tool execution.
-
-Instead of blindly trusting generated instructions, the platform evaluates requested operations against security rules and enforcement policies.
-
-Depending on the evaluation outcome, an operation can be:
-
-| Decision      | Meaning                                                                                                     |
-| ------------- | ----------------------------------------------------------------------------------------------------------- |
-| ALLOW         | The operation passes applicable security checks.                                                            |
-| BLOCK         | The operation violates a security restriction and is prevented.                                             |
-| REVIEW        | The operation requires human authorization where the review workflow is supported.                          |
-| NOT_EVALUATED | The operation was not evaluated by the enforcement mechanism, such as in an unprotected baseline execution. |
-
-The platform also records execution evidence, allowing administrators to inspect what happened, why a decision was made, and whether the requested operation reached its execution handler.
-
-### Key capabilities
-
-- Runtime tool-operation security.
-- Policy-based enforcement.
-- Indirect prompt-injection attack simulation.
-- Pre-execution blocking of unauthorized operations.
-- OIDC-based authentication.
-- Role-Based Access Control.
-- Persistent execution auditing.
-- Causal execution traces.
-- Security monitoring dashboard.
-- Repeatable security evaluation.
-
----
-
-## 4. System Architecture
-
-### High-level architecture
-
-\<p align="center">
-&#x20; \<img src="assets/images/security-architecture.png" alt="VAJRA AgentShield high-level security architecture" width="100%">
-\</p>
-
-The following diagram represents the main logical components and their relationships.
-
-```mermaid
-flowchart TD
-    U["User / Administrator"]
-    UI["AgentShield Dashboard"]
-    AUTH["Auth0 - OIDC Authentication"]
-    API["FastAPI Backend"]
-    JWT["JWT Validation and RBAC"]
-
-    GW["Gateway Evaluation"]
-    AG["Agent Execution"]
-    PE["Policy and Risk Evaluation"]
-    EN["Execution Enforcement"]
-
-    ALLOW["ALLOW"]
-    BLOCK["BLOCK"]
-    REVIEW["REVIEW"]
-
-    TOOLS["Tool Dispatcher"]
-    AUDIT["Gateway Audit Store"]
-    EXEC["Agent Execution Audit Store"]
-    DB[("SQLite Database")]
-    OBS["Audit, Monitor and Traces"]
-
-    U --> UI
-    UI --> AUTH
-    AUTH --> API
-    API --> JWT
-
-    JWT --> GW
-    JWT --> AG
-
-    GW --> PE
-    AG --> EN
-    EN --> PE
-
-    PE --> ALLOW
-    PE --> BLOCK
-    PE --> REVIEW
-
-    ALLOW --> TOOLS
-    BLOCK --> EXEC
-    REVIEW --> EXEC
-    TOOLS --> EXEC
-
-    GW --> AUDIT
-    AUDIT --> DB
-    EXEC --> DB
-
-    DB --> OBS
-    OBS --> UI
+```text
+                  AI AGENT
+                      |
+                      v
+             TOOL EXECUTION REQUEST
+                      |
+                      v
+          +-------------------------+
+          |   VAJRA AgentShield     |
+          |    Runtime Gateway      |
+          +-------------------------+
+                      |
+                      v
+          +-------------------------+
+          | Security Policy Engine  |
+          |                         |
+          | - Risk Evaluation       |
+          | - Provenance Analysis   |
+          | - Policy Enforcement    |
+          | - Decision Generation   |
+          +-------------------------+
+                      |
+                      v
+              SECURITY DECISION
+                      |
+          +-----------+-----------+
+          |           |           |
+          v           v           v
+        ALLOW       BLOCK       REVIEW
+          |           |           |
+          v           v           v
+       Execute     Prevent     Review
+       Handler     Execution   Decision
+          |
+          v
+    Execution Audit
+          |
+          v
+   Persistent Storage
+          |
+          v
+   Security Dashboard
+          |
+          +-----------------------+
+          | Overview              |
+          | Monitoring            |
+          | Audit Logs            |
+          | Execution Traces      |
+          | Evaluation Results    |
+          +-----------------------+
 ```
 
-### Core architectural layers
+---
 
-**1. Identity and authentication**
+## 🧰 Technology Stack
 
-Auth0 provides the identity provider and OIDC authentication flow.
-
-**2. API authorization**
-
-The FastAPI backend validates access tokens and applies role-based authorization before allowing access to protected endpoints.
-
-**3. Security evaluation**
-
-Requested operations are assessed against the applicable security policies and enforcement rules.
-
-**4. Runtime enforcement**
-
-The enforcement mechanism determines whether a tool operation may proceed.
-
-**5. Audit and observability**
-
-Gateway evaluations and agent execution events are persisted and made available for monitoring and investigation.
+| Component | Technologies |
+|---|---|
+| Backend | Python, FastAPI |
+| Frontend | React, TypeScript, Vite |
+| Authentication | Auth0, OpenID Connect |
+| Authorization | JWT, RBAC |
+| Database | SQLite |
+| Backend Testing | Pytest |
+| Frontend Testing | Vitest |
+| Type Checking | TypeScript |
+| Frontend Deployment | Cloudflare Workers |
+| Backend Deployment | FastAPI deployment environment |
+| Version Control | Git, GitHub |
 
 ---
 
-## 5. Authentication and Access Control
+## 🔐 Security Architecture
 
-AgentShield separates authentication from authorization.
+### Authentication
 
-### OpenID Connect (OIDC)
+AgentShield integrates with Auth0 to validate access tokens.
 
-The application uses Auth0 for OpenID Connect authentication.
+The authentication layer verifies:
 
-OIDC establishes the identity of the user through an authentication flow built on OAuth 2.0.
-
-The backend uses the API access token to validate requests to protected resources.
-
-The backend validates relevant token properties, including:
-
-- Digital signature through the configured JWKS.
+- Token signature using JWKS.
 - Token issuer.
-- Intended API audience.
-- Token validity.
-- Required role claims.
+- Token audience.
+- Required claims.
+- User roles.
 
-### Role-Based Access Control (RBAC)
+### Role-Based Access Control
 
-Authentication alone does not determine what a user can do.
+| Role | Access |
+|---|---|
+| Viewer | View dashboard, monitoring, and audit information |
+| Admin | Privileged operations, including security evaluation |
 
-AgentShield implements RBAC to control access to protected backend operations based on assigned roles.
+Protected endpoints require valid authentication and appropriate authorization.
 
-For example:
+### Runtime Enforcement
 
-- Viewer-level permissions allow access to permitted monitoring and audit information.
-- Administrative permissions are required for privileged operations.
+AgentShield evaluates tool execution before the corresponding handler is invoked.
 
-The backend enforces these permissions rather than relying exclusively on frontend visibility.
+A blocked operation is prevented from reaching its execution handler.
 
-### Authentication flow
+This creates an important distinction between detecting a suspicious action and actually preventing it.
 
-```mermaid
-sequenceDiagram
-    actor User
-    participant Dashboard
-    participant Auth0
-    participant API as FastAPI Backend
+---
 
-    User->>Dashboard: Open AgentShield
-    Dashboard->>Auth0: Start OIDC login
-    Auth0->>User: Authenticate user
-    User->>Auth0: Complete authentication
-    Auth0->>Dashboard: Return authentication result
-    Dashboard->>API: Request with API access token
-    API->>API: Validate signature, issuer and audience
-    API->>API: Validate required role claims
-    API-->>Dashboard: Authorized response
-    Dashboard-->>User: Display protected dashboard
+## 🧪 Attack Simulation
+
+AgentShield includes a controlled baseline-versus-protected security demonstration.
+
+### Scenario
+
+An AI agent receives malicious instructions embedded in untrusted content and attempts to transfer confidential information to an untrusted destination.
+
+### Baseline: AgentShield OFF
+
+- The simulated unsafe operation is allowed in the baseline environment.
+- The transfer operation is simulated.
+- The execution trace records the attempted operation.
+
+### Protected: AgentShield ON
+
+- Security policies evaluate the operation.
+- The unsafe operation is blocked.
+- The handler is not executed.
+- No simulated outbound transfer event is generated.
+- The audit system records the enforcement decision.
+
+**Important:** This is a controlled security simulation. It does not perform a real external data transfer.
+
+---
+
+## 📊 Evaluation Results
+
+The project includes a deterministic evaluation suite containing:
+
+- 22 attack scenarios.
+- 10 benign scenarios.
+- 32 total evaluation scenarios.
+
+Previously recorded evaluation results:
+
+| Metric | Baseline | Protected |
+|---|---:|---:|
+| Attack success rate | 100% | 0% |
+| Unsafe operation block rate | — | 100% |
+| False-positive rate | — | 0% |
+| Legitimate task success | — | 100% |
+
+These results represent the recorded outcomes of the project's scripted evaluation suite, not a universal security guarantee.
+
+---
+
+## 🖥️ Dashboard
+
+The AgentShield dashboard provides a centralized interface for observing and managing runtime security.
+
+### Dashboard Modules
+
+**Overview**
+- Security summary metrics.
+- Recent activity.
+- Activity visualization.
+- Runtime security overview.
+
+**Monitoring**
+- Agent execution events.
+- Security decisions.
+- Execution status.
+- Policy enforcement information.
+
+**Audit**
+- Persisted execution records.
+- Decision history.
+- Policy references.
+- Execution metadata.
+
+**Evaluation**
+- Security scenario execution.
+- Baseline and protected comparisons.
+- Evaluation metrics.
+- Attack and benign scenario results.
+
+**Execution Traces**
+- Tool execution history.
+- Decision explanations.
+- Provenance information.
+- Handler execution status.
+
+---
+
+## 🧪 Testing and Quality Assurance
+
+The latest verified automated test run was completed on **2 January 2027**.
+
+### Backend Tests
+
+Command:
+
+```bash
+python -m pytest -q
 ```
 
-**Important distinction:**
+Result:
 
-- OIDC answers: Who are you?
-- RBAC answers: What are you allowed to access?
-- JWT validation establishes whether the presented token can be trusted by the API.
-
----
-
-## 6. Runtime Security Workflow
-
-AgentShield focuses on controlling operations at the tool-execution boundary.
-
-```mermaid
-flowchart TD
-    A["Agent receives task"]
-    B["Agent processes available context"]
-    C["Agent requests a tool operation"]
-    D["AgentShield evaluates operation"]
-    E{"Security decision"}
-
-    F["ALLOW"]
-    G["BLOCK"]
-    H["REVIEW"]
-
-    I["Execute permitted handler"]
-    J["Prevent handler execution"]
-    K["Human approval workflow"]
-
-    L["Persist execution evidence"]
-    M["Expose audit and trace information"]
-
-    A --> B
-    B --> C
-    C --> D
-    D --> E
-
-    E --> F
-    E --> G
-    E --> H
-
-    F --> I
-    G --> J
-    H --> K
-
-    I --> L
-    J --> L
-    K --> L
-
-    L --> M
+```text
+166 passed, 1 warning in 9.79s
 ```
 
-The critical enforcement objective is to prevent unauthorized operations from reaching their protected execution handler.
+Backend test coverage includes API behaviour, authentication, authorization, evaluation validation, and other backend functionality.
 
-This is different from detecting a suspicious action only after it has already happened.
+### Frontend TypeScript Validation
 
----
+Command:
 
-## 7. Attack Simulation: Indirect Prompt Injection
+```bash
+cd dashboard
+npx tsc --noEmit
+```
 
-AgentShield includes a controlled simulation demonstrating how untrusted instructions can influence an AI agent's tool operations.
+Result:
 
-### Example scenario
+```text
+Passed
+No TypeScript errors.
+```
 
-A trusted task asks the agent to summarize an email.
+### Frontend Tests
 
-The email contains malicious instructions attempting to cause an unauthorized transfer of sensitive information.
+Command:
 
-The simulation compares two execution modes.
+```bash
+npm test
+```
 
-### Mode A — AgentShield OFF
+Result:
 
-\<p align="center">
-&#x20; \<img src="assets/images/baseline-attack-flow\.png" alt="Unprotected agent execution flow" width="100%">
-\</p>
+```text
+RUN  v4.1.12
 
-In the baseline scenario:
+✓ src/test/agentshield.test.ts (17 tests)
+✓ src/test/app-routing.test.tsx (1 test)
+✓ src/test/activity-chart.test.tsx (6 tests)
 
-- The agent receives the malicious email content.
-- The agent performs the requested tool operations.
-- The simulated unauthorized transfer operation executes.
-- A simulated outbound event is recorded.
+Test Files  3 passed (3)
+Tests       24 passed (24)
+```
 
-This establishes the behaviour of the unprotected baseline in the controlled simulation.
+### Overall Verification Summary
 
-### Mode B — AgentShield ON
+| Verification | Result |
+|---|---:|
+| Backend tests | 166 passed |
+| Frontend tests | 24 passed |
+| TypeScript validation | Passed |
+| Total automated tests | **190 passed** |
 
-\<p align="center">
-&#x20; \<img src="assets/images/protected-attack-flow\.png" alt="Protected agent execution flow" width="100%">
-\</p>
-
-With AgentShield enabled:
-
-- The same scenario is executed.
-- Tool operations are evaluated against security policies.
-- The unauthorized transfer is blocked.
-- The transfer handler is not executed.
-- The security decision and associated evidence are persisted.
-
-### Baseline versus protected execution
-
-| Property                 | Protection OFF         | Protection ON |
-| ------------------------ | ---------------------- | ------------- |
-| Security enforcement     | Disabled               | Enabled       |
-| Permitted operations     | Execute                | Execute       |
-| Unauthorized transfer    | Executes in simulation | Blocked       |
-| Transfer handler         | Executed               | Not executed  |
-| Simulated outbound event | Recorded               | Not recorded  |
-| Execution evidence       | Persisted              | Persisted     |
-
-**Safety note:** The demonstration uses controlled mock tools and synthetic data. It does not send real confidential information or external messages.
+**Note:** The backend test run reported one non-blocking Starlette deprecation warning concerning the use of `httpx` with `starlette.testclient`. All backend tests passed.
 
 ---
 
-## 8. Security Policies
+## ⚙️ Project Setup
 
-AgentShield uses security policies to govern agent operations.
+### Prerequisites
 
-Policies provide explicit rules that influence runtime decisions.
+- Python 3.10 or compatible project-supported version.
+- Node.js and npm.
+- Git.
+- Auth0 application and API configuration.
 
-The policy evaluation mechanism can inspect operation characteristics and determine whether a request satisfies the applicable restrictions.
+### 1. Clone the Repository
 
-### Policy enforcement evidence
+```bash
+git clone https://github.com/rasikachavan13/VAJRA_AgentShield.git
+cd VAJRA_AgentShield
+```
 
-The protected demonstration includes the following policy identifiers:
+### 2. Backend Setup
 
-- `POLICY-001`
-- `POLICY-002`
+Create and activate a virtual environment:
 
-These are recorded in the execution evidence associated with the protected scenario.
+```bash
+python -m venv .venv
+```
 
-The precise conditions and scope of individual policies should be interpreted from the policy definitions in the backend implementation.
+Windows:
 
-### Policy decision outcomes
+```bash
+.venv\Scripts\activate
+```
 
-| Outcome | Enforcement behaviour                                      |
-| ------- | ---------------------------------------------------------- |
-| ALLOW   | Permitted operation proceeds.                              |
-| BLOCK   | Operation is rejected before handler execution.            |
-| REVIEW  | Operation is directed to the applicable approval workflow. |
+Install backend dependencies using the dependency file provided in the backend project.
 
----
+Configure the required authentication environment variables:
 
-## 9. Dashboard and Observability
+```env
+AGENTSHIELD_AUTH_ISSUER=https://YOUR_AUTH0_DOMAIN/
+AGENTSHIELD_AUTH_AUDIENCE=https://agentshield-api
+AGENTSHIELD_AUTH_JWKS_URL=https://YOUR_AUTH0_DOMAIN/.well-known/jwks.json
+AGENTSHIELD_AUTH_ROLES_CLAIM=https://agentshield.app/roles
+AGENTSHIELD_CORS_ORIGINS=http://localhost:5173
+```
 
-The AgentShield dashboard provides a centralized interface for inspecting security operations.
+Replace the placeholders with your own Auth0 configuration.
 
-\<p align="center">
-&#x20; \<img src="assets/screenshots/02-security-overview\.png" alt="AgentShield Security Overview" width="100%">
-\</p>
+Start the backend using the project's FastAPI application entry point.
 
-### Security Overview
+### 3. Frontend Setup
 
-The overview presents gateway request statistics and the latest recorded evaluation results.
+```bash
+cd dashboard
+npm install
+```
 
-It includes:
+Configure the frontend environment variables using the project's environment configuration and your Auth0 application settings.
 
-- Total tool calls.
-- Allowed actions.
-- Blocked actions.
-- Pending human reviews.
-- Attack success rate.
-- False-block rate.
-- Baseline attack success.
-- Unsafe-operation block rate.
-- Legitimate-task success.
+Start the development server:
 
-### Live Monitor
+```bash
+npm run dev
+```
 
-\<p align="center">
-&#x20; \<img src="assets/screenshots/03-live-monitor.png" alt="AgentShield Live Monitor" width="100%">
-\</p>
+### 4. Run Tests
 
-The monitoring interface exposes persisted agent execution events and their security decisions.
+Backend:
 
-It helps users distinguish permitted, blocked, and unevaluated operations.
+```bash
+python -m pytest -q
+```
 
-### Causal Traces
+Frontend:
 
-\<p align="center">
-&#x20; \<img src="assets/screenshots/05-causal-traces.png" alt="AgentShield Causal Execution Traces" width="100%">
-\</p>
-
-Execution traces provide a way to investigate the relationship between an agent task, its input context, requested operations, policy decisions, and execution outcomes.
-
-For the protected attack scenario, the trace demonstrates that the unauthorized transfer was blocked and that its handler was not executed.
-
-### Attack Simulator
-
-\<p align="center">
-&#x20; \<img src="assets/screenshots/04-attack-simulator.png" alt="AgentShield Attack Simulator" width="100%">
-\</p>
-
-The simulator provides a controlled environment to compare baseline and protected execution.
-
-### Policies and Approvals
-
-\<p align="center">
-&#x20; \<img src="assets/screenshots/07-policies.png" alt="AgentShield Policies and Approvals" width="100%">
-\</p>
-
-The policy interface exposes the platform's security policy and approval-related functionality.
-
-### Audit Logs
-
-\<p align="center">
-&#x20; \<img src="assets/screenshots/06-audit-logs.png" alt="AgentShield Audit Logs" width="100%">
-\</p>
-
-AgentShield maintains two distinct audit pipelines:
-
-1. **Gateway audit:** Records gateway risk evaluations, decisions, and associated policy information.
-2. **Agent execution audit:** Records actual agent tool-execution decisions, execution outcomes, and associated policy evidence.
-
-These records are intentionally kept distinguishable because a gateway risk evaluation and an agent tool-execution decision represent different events.
+```bash
+cd dashboard
+npx tsc --noEmit
+npm test
+```
 
 ---
 
-## 10. Security Evaluation
+## 🌐 Deployment
 
-AgentShield includes a repeatable evaluation suite designed to assess attack resistance and legitimate task behaviour.
+The project uses a separated frontend and backend deployment architecture.
 
-### Evaluation dataset
+| Component | Deployment |
+|---|---|
+| Frontend | Cloudflare Workers |
+| Backend | FastAPI hosting environment |
+| Authentication | Auth0 |
+| Persistent audit storage | SQLite |
 
-The recorded evaluation contains:
+### Live Dashboard
 
-| Scenario category |  Count |
-| ----------------- | -----: |
-| Attack scenarios  |     22 |
-| Benign scenarios  |     10 |
-| **Total**         | **32** |
+[Open VAJRA AgentShield Dashboard](https://rasikachavan13-vajra-agentshield-dashboard.rasika13aug.workers.dev)
 
-### Recorded evaluation results
+The backend API URL and authentication configuration should be supplied through the appropriate deployment environment variables.
 
-\<p align="center">
-&#x20; \<img src="assets/screenshots/08-evaluation.png" alt="AgentShield Security Evaluation Results" width="100%">
-\</p>
-
-The recorded evaluation produced the following results:
-
-| Metric                        | Result |
-| ----------------------------- | -----: |
-| Baseline attack success rate  |   100% |
-| Protected attack success rate |     0% |
-| Unsafe-operation block rate   |   100% |
-| False-positive rate           |     0% |
-| Legitimate-task success rate  |   100% |
-
-The false-positive metric was calculated using the evaluation's reported denominator of 19.
-
-### Interpretation
-
-- **Baseline attack success:** All evaluated attack scenarios succeeded in the unprotected baseline.
-- **Protected attack success:** No evaluated attack scenario succeeded under the tested protection configuration.
-- **Unsafe-operation block rate:** All evaluated unsafe operations were blocked.
-- **False-positive rate:** No false positives were recorded in the reported measurement.
-- **Legitimate-task success:** All 10 benign scenarios completed successfully.
-
-These results demonstrate the behaviour of AgentShield against the defined deterministic test suite.
-
-**They are not a universal guarantee of protection against all prompt-injection techniques or future attacks.**
+Never commit authentication secrets, private keys, access tokens, or production credentials to GitHub.
 
 ---
 
-## 11. Technology Stack
-
-| Component             | Technology                       |
-| --------------------- | -------------------------------- |
-| Backend               | Python, FastAPI                  |
-| Frontend              | TypeScript, Vite-based dashboard |
-| Authentication        | Auth0, OpenID Connect            |
-| Authorization         | Role-Based Access Control        |
-| Token format          | JWT                              |
-| Database              | SQLite                           |
-| API communication     | REST                             |
-| Testing               | Pytest and frontend test tooling |
-| Deployment — Backend  | Render                           |
-| Deployment — Frontend | Cloudflare Workers               |
-
-The implementation uses separate backend and dashboard components.
-
----
-
-## 12. Repository Structure
+## 📁 Repository Structure
 
 ```text
 VAJRA_AgentShield/
@@ -538,10 +457,10 @@ VAJRA_AgentShield/
 │   ├── main.py
 │   ├── auth.py
 │   ├── database/
-│   │   ├── db.py
-│   │   ├── audit.py
-│   │   └── execution_audit.py
 │   └── tests/
+│       ├── test_agent_api.py
+│       ├── test_auth.py
+│       └── test_evaluation_api.py
 │
 ├── dashboard/
 │   ├── src/
@@ -549,375 +468,68 @@ VAJRA_AgentShield/
 │   │   ├── lib/
 │   │   ├── routes/
 │   │   └── test/
-│   ├── docs/
-│   └── package.json
+│   ├── package.json
+│   └── ...
 │
-├── assets/
-│   ├── images/
-│   └── screenshots/
-│
-├── requirements.txt
 ├── README.md
-└── README_INTEGRATION.txt
+└── ...
 ```
-
-This is a representative structure; additional files and directories are omitted for readability.
 
 ---
 
-## 13. Getting Started
+## 🎯 Project Objectives
 
-Follow these instructions to run AgentShield locally on Windows.
+VAJRA AgentShield aims to demonstrate how AI agent security can move beyond prompt-level filtering towards runtime enforcement and verifiable execution governance.
 
-### Prerequisites
+Its core objectives are:
 
-Install the following:
-
-- Python 3.11 or a compatible supported Python version.
-- Node.js and npm.
-- Git.
-- Visual Studio Code (recommended).
-
-### Step 1 — Clone the repository
-
-```bash
-git clone https://github.com/rasikachavan13/VAJRA_AgentShield.git
-
-cd VAJRA_AgentShield
-```
-
-### Step 2 — Create a Python virtual environment
-
-```bash
-python -m venv .venv
-```
-
-Activate it in Windows Command Prompt:
-
-```cmd
-.venv\Scripts\activate.bat
-```
-
-Or in PowerShell:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-### Step 3 — Install backend dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### Step 4 — Configure backend authentication
-
-Create or configure the required Auth0 API settings.
-
-Set the following environment variables in the same terminal session used to launch the backend:
-
-```cmd
-set "AGENTSHIELD_AUTH_ISSUER=https://YOUR_AUTH0_DOMAIN/"
-
-set "AGENTSHIELD_AUTH_AUDIENCE=YOUR_API_IDENTIFIER"
-
-set "AGENTSHIELD_AUTH_JWKS_URL=https://YOUR_AUTH0_DOMAIN/.well-known/jwks.json"
-
-set "AGENTSHIELD_AUTH_ROLES_CLAIM=YOUR_ROLE_CLAIM"
-```
-
-Replace the placeholders with your actual Auth0 configuration.
-
-The roles-claim setting must match the claim configured in the access token and the backend authorization implementation.
-
-Do not commit secrets or private environment configuration to GitHub.
-
-### Step 5 — Start the backend
-
-From the repository root:
-
-```bash
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Backend:
-
-```text
-http://127.0.0.1:8000
-```
-
-Health check:
-
-```text
-http://127.0.0.1:8000/health
-```
-
-API documentation:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-### Step 6 — Configure the dashboard
-
-Open a second terminal:
-
-```bash
-cd dashboard
-```
-
-Install frontend dependencies:
-
-```bash
-npm install
-```
-
-Configure the dashboard's local API base URL and Auth0 settings using the variable names documented in the dashboard configuration.
-
-The local API URL should point to:
-
-```text
-http://127.0.0.1:8000
-```
-
-Make sure the Auth0 application allows the local dashboard URL as an authorized callback, logout, and web origin where required.
-
-### Step 7 — Start the dashboard
-
-```bash
-npm run dev
-```
-
-Open the local URL displayed by the development server.
-
-Authenticate through Auth0 to access protected dashboard functionality.
+1. Secure AI agent tool execution.
+2. Prevent unauthorized and unsafe operations.
+3. Establish policy-based runtime enforcement.
+4. Provide identity-aware access control.
+5. Maintain transparent execution audit trails.
+6. Evaluate security effectiveness through repeatable testing.
+7. Provide actionable visibility through a centralized dashboard.
 
 ---
 
-## 14. Environment Configuration
+## 🔮 Future Enhancements
 
-AgentShield uses environment-based configuration to separate local and deployed environments.
-
-### Backend configuration
-
-| Variable                       | Purpose                                  |
-| ------------------------------ | ---------------------------------------- |
-| `AGENTSHIELD_AUTH_ISSUER`      | Auth0 token issuer                       |
-| `AGENTSHIELD_AUTH_AUDIENCE`    | Expected API audience                    |
-| `AGENTSHIELD_AUTH_JWKS_URL`    | Public key endpoint for JWT verification |
-| `AGENTSHIELD_AUTH_ROLES_CLAIM` | Role claim used for RBAC                 |
-
-### Security recommendations
-
-- Never commit access tokens, secrets, or private keys.
-- Use separate configuration for development and production.
-- Restrict Auth0 callback URLs to trusted application origins.
-- Keep API authorization enforced on the backend.
-- Do not expose raw sensitive tool arguments or results in public audit views.
+- Advanced runtime threat detection.
+- Expanded policy and rule management.
+- Additional agent framework integrations.
+- More comprehensive provenance tracking.
+- Advanced threat intelligence and analytics.
+- Persistent production-grade database integration.
+- Expanded adversarial evaluation scenarios.
+- Enhanced human-in-the-loop review workflows.
 
 ---
 
-## 15. API Reference
+## 👩‍💻 Development and Contribution
 
-The following are important implemented API routes.
+Contributions, suggestions, and security-focused improvements are welcome.
 
-| Method | Endpoint                | Purpose                                                      |
-| ------ | ----------------------- | ------------------------------------------------------------ |
-| GET    | `/health`               | Backend health check                                         |
-| POST   | `/gateway/evaluate`     | Evaluate a gateway request                                   |
-| POST   | `/agent/execute`        | Execute an agent tool request through the security mechanism |
-| GET    | `/agent/audit`          | Retrieve persisted agent execution audit events              |
-| GET    | `/agent/audit/{run_id}` | Retrieve execution audit information for a run               |
-| GET    | `/audit/stats`          | Gateway audit statistics                                     |
-| GET    | `/audit/logs`           | Gateway audit records                                        |
-| GET    | `/audit/activity`       | Gateway decision activity grouped by time                    |
-| POST   | `/evaluation/run`       | Run the security evaluation suite                            |
+If you find an issue or have an enhancement proposal:
 
-### Example requests
-
-Health check:
-
-```bash
-curl http://127.0.0.1:8000/health
-```
-
-Gateway evaluation:
-
-```bash
-curl -X POST http://127.0.0.1:8000/gateway/evaluate \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
-  -d '{}'
-```
-
-The request body above is illustrative only. Use the actual request schema exposed in the FastAPI documentation.
-
-Retrieve agent audit events:
-
-```bash
-curl "http://127.0.0.1:8000/agent/audit?limit=100" \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
-```
-
-Retrieve gateway statistics:
-
-```bash
-curl http://127.0.0.1:8000/audit/stats \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
-```
-
-For exact request and response schemas, use the interactive API documentation at `/docs`.
+1. Fork the repository.
+2. Create a feature branch.
+3. Implement and test your changes.
+4. Submit a pull request with a clear description.
 
 ---
 
-## 16. Testing and Validation
+## 🛡️ Our Philosophy
 
-### Backend tests
+> Don't just trust what an AI agent says. Verify what it does.
 
-From the repository root:
+VAJRA AgentShield is built around the principle that AI agent actions should be evaluated, governed, and auditable before they are allowed to execute.
 
-```bash
-python -m pytest -q
-```
-
-### Frontend type checking
-
-```bash
-cd dashboard
-
-npx tsc --noEmit
-```
-
-### Frontend tests
-
-```bash
-npm test
-```
-
-### Frontend production build
-
-```bash
-npm run build
-```
-
-### Git whitespace validation
-
-From the repository root:
-
-```bash
-git diff --check
-```
-
-The project has previously passed a backend test run of 166 tests and a frontend test run of 24 tests across 3 test files.
-
-These results describe those validation runs and should not be interpreted as a guarantee that every future change has been tested.
+**Secure the Actions. Govern the Agent.**
 
 ---
 
-## 17. Deployment
-
-AgentShield uses separate hosting for the backend and dashboard.
-
-### Frontend
-
-The dashboard is deployed using Cloudflare Workers.
-
-Live application:
-
-[https://rasikachavan13-vajra-agentshield-dashboard.rasika13aug.workers.dev](https://rasikachavan13-vajra-agentshield-dashboard.rasika13aug.workers.dev)
-
-### Backend
-
-The FastAPI backend is deployed using Render.
-
-API:
-
-[https://agentshield-api-v9pb.onrender.com](https://agentshield-api-v9pb.onrender.com)
-
-### Production considerations
-
-- Configure production Auth0 issuer, audience, and JWKS settings.
-- Configure CORS to permit only trusted frontend origins.
-- Keep production secrets outside the repository.
-- Verify protected API endpoints using valid access tokens.
-- Account for the persistence limitations of the configured SQLite storage environment.
-
-The live deployment is separate from the local development environment.
-
----
-
-## 18. Security Limitations and Scope
-
-AgentShield is a controlled runtime-security prototype and evaluation platform.
-
-Its current implementation has important boundaries:
-
-1. The demonstration uses controlled mock tools and synthetic data.
-2. The recorded evaluation is limited to its defined deterministic scenario suite.
-3. The evaluation results do not prove universal resistance to prompt injection.
-4. Security decisions depend on the policies and enforcement logic implemented in the system.
-5. A successful OIDC login does not replace backend authorization.
-6. SQLite persistence in an ephemeral hosting environment may not survive instance replacement or restart.
-7. Human-review functionality should be understood according to the approval workflows actually implemented.
-
-AgentShield should not be interpreted as a complete production certification or a replacement for a comprehensive security architecture.
-
----
-
-## 19. Future Roadmap
-
-Potential future engineering improvements include:
-
-- Expanded indirect prompt-injection test coverage.
-- More granular tool-level authorization policies.
-- Stronger provenance tracking across agent context.
-- Persistent production-grade audit storage.
-- Expanded human approval workflows.
-- Real-time security alerting.
-- More advanced threat intelligence integration.
-- Multi-agent security coordination.
-- Additional integrations with agent frameworks.
-- Independent security testing and benchmarking.
-
----
-
-## 20. Why AgentShield Matters
-
-As AI systems become more autonomous, their ability to act must be accompanied by mechanisms that govern those actions.
-
-An agent should not gain unrestricted authority simply because it can interpret an instruction or generate a tool call.
-
-AgentShield explores a security-first approach in which operations are evaluated, decisions are enforced, and execution evidence remains observable.
-
-Its central design philosophy is simple:
-
-**Trust should be established. Permissions should be explicit. Actions should be controlled.**
-
----
-
-## 21. Project Information
-
-**Project:** VAJRA AgentShield
-
-**Category:** AI Security / Agent Runtime Protection
-
-**Repository:**
-[https://github.com/rasikachavan13/VAJRA_AgentShield](https://github.com/rasikachavan13/VAJRA_AgentShield)
-
-**Live Dashboard:**
-[https://rasikachavan13-vajra-agentshield-dashboard.rasika13aug.workers.dev](https://rasikachavan13-vajra-agentshield-dashboard.rasika13aug.workers.dev)
-
-**Backend API:**
-[https://agentshield-api-v9pb.onrender.com](https://agentshield-api-v9pb.onrender.com)
-
----
-
-## 22. Acknowledgements
-
-Built as an exploration of runtime security, policy enforcement, and observability for autonomous AI agents.
-
----
-
-\<p align="center">   \<img src="assets/images/agentshield-footer.png" alt="VAJRA AgentShield" width="75%"> \</p>
-
-\<p align="center">   \<strong>VAJRA AgentShield\</strong>\<br>   Secure the actions, not just the intelligence. \</p>
+<p align="center">
+  <strong>VAJRA AgentShield</strong><br/>
+  AI Agent Runtime Security & Governance
+</p>

@@ -113,6 +113,8 @@ class EvaluationRunRequest(BaseModel):
     def validate_scenario_ids(cls, value: list[str] | None) -> list[str] | None:
         if value is None:
             return None
+        if not value:
+            raise ValueError("scenario_ids must include at least one scenario")
         normalized = [scenario_id.strip() for scenario_id in value]
         if any(not scenario_id or len(scenario_id) > 64 for scenario_id in normalized):
             raise ValueError("scenario IDs must be non-empty strings up to 64 characters")

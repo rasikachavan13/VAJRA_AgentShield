@@ -34,29 +34,34 @@ describe("Decision Activity chart", () => {
     expect(screen.getByText("Review")).toBeInTheDocument();
   });
 
-  it("renders only activity returned by the live audit endpoint", async () => {
+  it("requests and renders the last seven days of activity from the live audit endpoint", async () => {
     const buckets = [
-      { start: "2026-12-30T14:00:00Z", allow: 2, block: 1, review: 0 },
-      { start: "2026-12-30T15:00:00Z", allow: 0, block: 0, review: 3 },
+      { start: "2026-12-29T00:00:00Z", allow: 2, block: 3, review: 0 },
+      { start: "2026-12-31T00:00:00Z", allow: 2, block: 1, review: 0 },
+      { start: "2027-01-01T00:00:00Z", allow: 1, block: 2, review: 0 },
     ];
     const fetchMock = vi.fn<typeof fetch>(
       async (_input, _init) =>
-        new Response(JSON.stringify({ interval: "hour", timezone: "UTC", buckets }), {
+        new Response(JSON.stringify({ interval: "day", timezone: "UTC", buckets }), {
           status: 200,
         }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const data = await fetchDecisionActivity(BACKEND);
+    const data = await fetchDecisionActivity(BACKEND, "day", 7);
 
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BACKEND}/audit/activity?interval=hour&count=24`);
-    expect(data).toMatchObject(buckets.map(({ start: _start, ...counts }) => counts));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BACKEND}/audit/activity?interval=day&count=7`);
+    expect(data).toEqual([
+      { label: "Dec 29", allow: 2, block: 3, review: 0 },
+      { label: "Dec 31", allow: 2, block: 1, review: 0 },
+      { label: "Jan 1", allow: 1, block: 2, review: 0 },
+    ]);
 
     const { container } = render(<ActivityChart data={data} />);
 
     expect(
-      screen.getByRole("img", { name: "Decision activity over time across 2 time buckets" }),
+      screen.getByRole("img", { name: "Decision activity over time across 3 time buckets" }),
     ).toBeInTheDocument();
     expect(container.querySelector("svg")).toBeInTheDocument();
     expect(data).not.toEqual(sampleStats.activity);

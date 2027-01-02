@@ -30,7 +30,7 @@ def _run(client: TestClient, scenario_ids: list[str] | None = None):
 
 
 def test_default_evaluation_run_persists_summary_and_latest_detail(client):
-    run_response = client.post("/evaluation/run")
+    run_response = _run(client)
     summary = run_response.json()
 
     assert run_response.status_code == 200
@@ -96,21 +96,14 @@ def test_persisted_metric_values_include_exact_denominators(client):
     assert protected_attack["operation_blocked"] is True
 
 
-def test_repeated_runs_have_unique_ids_and_latest_selects_last_insert(client):
-    first = _run(client, []).json()
-    second = _run(client, []).json()
+def test_empty_scenario_ids_are_rejected_without_persisting_a_run(client):
+    assert client.get("/evaluation/history").json()["total"] == 0
 
-    assert first["evaluation_id"] != second["evaluation_id"]
-    assert first["scenario_count"] == second["scenario_count"] == 0
-    assert all(
-        metric["numerator"] == 0
-        and metric["denominator"] == 0
-        and metric["percentage"] is None
-        for metric in second["metrics"].values()
-    )
-    assert client.get("/evaluation/latest").json()["evaluation_id"] == (
-        second["evaluation_id"]
-    )
+    response = _run(client, [])
+
+    assert response.status_code == 422
+    assert client.get("/evaluation/history").json()["total"] == 0
+    assert client.get("/evaluation/latest").status_code == 404
 
 
 def test_history_is_paginated_and_empty_history_is_well_formed(client):

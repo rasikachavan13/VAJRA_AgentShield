@@ -60,7 +60,7 @@ function Overview() {
   const activity = useShieldQuery(
     "activity",
     (baseUrl, accessToken) =>
-      fetchDecisionActivity(baseUrl, "hour", 24, accessToken),
+      fetchDecisionActivity(baseUrl, "day", 7, accessToken),
   );
   const events = useShieldQuery("events", fetchExecutionEvents);
 
@@ -82,7 +82,7 @@ function Overview() {
         <QueryState query={stats}>{(data) => <StatCards stats={data} />}</QueryState>
         <Panel
           title="Decision activity"
-          description="Gateway decisions grouped by UTC hour"
+          description="Gateway decisions over the last 7 days, grouped by UTC day"
         >
           <QueryState query={activity}>{(points) => <ActivityChart data={points} />}</QueryState>
         </Panel>
